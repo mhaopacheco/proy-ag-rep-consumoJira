@@ -172,6 +172,15 @@ body{background:var(--bg);color:var(--t1);font-family:'Inter','Segoe UI',system-
 .empty-state{padding:32px;text-align:center;color:var(--t3);font-size:14px}
 .empty-state strong{display:block;font-size:18px;margin-bottom:6px;color:var(--t2)}
 /* ── REPORTE GENERAL ─────────────────────────────── */
+.rg-open-btn{background:var(--jtc-org);border:none;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:700;color:#fff;cursor:pointer;font-family:inherit;white-space:nowrap}
+.rg-open-btn:hover{background:#D94520}
+.rg-overlay{position:fixed;inset:0;background:rgba(7,15,24,.6);z-index:50;display:flex;justify-content:center;align-items:flex-start;padding:28px 16px;overflow-y:auto}
+.rg-overlay[hidden]{display:none}
+.rg-modal{background:var(--sf);border:1px solid var(--bd);border-radius:12px;max-width:1280px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.35);position:relative;padding:22px 24px 18px}
+.rg-close{position:absolute;top:12px;right:14px;z-index:2;background:var(--sf2);border:1px solid var(--bd);border-radius:6px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;color:var(--t1);font-family:inherit}
+.rg-close:hover{border-color:var(--ac);color:var(--ac)}
+.rg-modal .rg-head{padding-right:96px}
+body.rg-lock{overflow:hidden}
 .rg-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .rg-title{font-size:16px;font-weight:800;color:var(--t1);letter-spacing:.02em;text-transform:uppercase}
 .rg-sub{font-size:12px;color:var(--t2);margin-top:2px}
@@ -260,6 +269,7 @@ body{background:var(--bg);color:var(--t1);font-family:'Inter','Segoe UI',system-
     <div class="brand-sub">Consulta cualquier proyecto en tiempo real</div>
   </div>
   <div class="brand-nav">
+    <button class="rg-open-btn" id="rg-open-btn" type="button">📊 Reporte general</button>
     <a class="brand-link" href="consultor-proyectos.html">Vista por consultor →</a>
     <button class="theme-btn" onclick="toggleTheme()">◑ Tema</button>
   </div>
@@ -401,9 +411,14 @@ body{background:var(--bg);color:var(--t1);font-family:'Inter','Segoe UI',system-
     <div id="ranking"></div>
   </div>
 
-  <!-- REPORTE GENERAL DE TIEMPOS (presupuesto por rol, consumo por consultor y por mes) -->
-  <div class="card" id="rg-root"></div>
+</div>
 
+<!-- REPORTE GENERAL DE TIEMPOS: ventana que se abre con el botón del encabezado -->
+<div class="rg-overlay" id="rg-overlay" hidden>
+  <div class="rg-modal" role="dialog" aria-modal="true" aria-label="Reporte general de tiempos">
+    <button class="rg-close" id="rg-close" type="button">✕ Cerrar</button>
+    <div id="rg-root"></div>
+  </div>
 </div>
 
 <script src="reporte-general.js" charset="utf-8"></script>

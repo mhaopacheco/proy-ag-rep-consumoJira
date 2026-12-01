@@ -521,5 +521,33 @@
     }
   }
 
-  window.renderReporteGeneral = render;
+  /* ── VENTANA: se abre con el botón "Reporte general" del encabezado ── */
+  function isOpen() {
+    const ov = document.getElementById('rg-overlay');
+    return !!ov && !ov.hidden;
+  }
+  function openModal() {
+    const ov = document.getElementById('rg-overlay');
+    if (!ov) return;
+    ov.hidden = false;
+    document.body.classList.add('rg-lock');
+    ov.scrollTop = 0;
+    render();
+    document.getElementById('rg-close')?.focus();
+  }
+  function closeModal() {
+    const ov = document.getElementById('rg-overlay');
+    if (!ov) return;
+    ov.hidden = true;
+    document.body.classList.remove('rg-lock');
+    document.getElementById('rg-open-btn')?.focus();
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('#rg-open-btn')) openModal();
+    else if (e.target.closest('#rg-close') || e.target.id === 'rg-overlay') closeModal();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) closeModal(); });
+
+  // Sólo se dibuja si la ventana está abierta (live.html la llama en cada actualización)
+  window.renderReporteGeneral = () => { if (isOpen()) render(); };
 })();
