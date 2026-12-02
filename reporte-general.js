@@ -10,10 +10,10 @@
    ══════════════════════════════════════════════════════════════════ */
 (function () {
   const DEFAULT_ROLES = [
-    { name: 'Gestor PMO', horas: 0 },
-    { name: 'Consultor Funcional', horas: 0 },
-    { name: 'Consultor Técnico', horas: 0 },
-    { name: 'Consultor PO', horas: 0 },
+    { name: 'Gestor PMO', presupuesto: 0 },
+    { name: 'Consultor Funcional', presupuesto: 0 },
+    { name: 'Consultor Técnico', presupuesto: 0 },
+    { name: 'Consultor PO', presupuesto: 0 },
   ];
   // Paleta categórica validada (claro / oscuro) — un color fijo por posición de rol.
   const ROLE_COLORS_L = ['#0278D2', '#FC5E32', '#00897B', '#7A3CBF', '#C79100'];
@@ -89,17 +89,34 @@
   }
   function normalizeCfg(c, firstDate) {
     c = c && typeof c === 'object' ? c : {};
+    const provPct = c.provPct === undefined || c.provPct === null || c.provPct === '' ? 25 : clampPct(c.provPct);
+    // Cada rol guarda sus horas de presupuesto. Las configuraciones anteriores
+    // guardaban las horas totales (`horas`): se convierten a presupuesto con la
+    // misma fórmula del Excel (presupuesto = totales − provisión).
     const roles = Array.isArray(c.roles) && c.roles.length
-      ? c.roles.filter(r => r && r.name).map(r => ({ name: String(r.name), horas: Number(r.horas) || 0 }))
+      ? c.roles.filter(r => r && r.name).map(r => ({
+          name: String(r.name),
+          presupuesto: r.presupuesto !== undefined && r.presupuesto !== null
+            ? Number(r.presupuesto) || 0
+            : Math.round((Number(r.horas) || 0) * (1 - provPct / 100) * 100) / 100,
+        }))
       : DEFAULT_ROLES.map(r => ({ ...r }));
     return {
       iniciativa: typeof c.iniciativa === 'string' ? c.iniciativa : '',
       inicio: typeof c.inicio === 'string' && c.inicio ? c.inicio : (firstDate || ''),
       semanas: Number(c.semanas) || 0,
-      provPct: c.provPct === undefined || c.provPct === null || c.provPct === '' ? 25 : Number(c.provPct) || 0,
+      provPct,
       roles,
       asign: c.asign && typeof c.asign === 'object' ? { ...c.asign } : {},
     };
+  }
+  // La provisión es un % de las horas totales, así que no puede llegar a 100%.
+  function clampPct(v) { return Math.min(99, Math.max(0, Number(v) || 0)); }
+  // Fórmula del Excel: provisión = % de las horas totales, de modo que
+  // horas totales = presupuesto / (1 − %). Ej.: 108 h al 25% → 144 h totales y 36 h de provisión.
+  function totalDe(presupuesto) {
+    const p = (cfg.provPct || 0) / 100;
+    return (Number(presupuesto) || 0) / (1 - p);
   }
   function saveCfg() {
     if (!cfgProject || !cfg) return;
@@ -163,7 +180,7 @@
       }
     }
 
-    const rows = cfg.roles.map(r => rowCalc(r.name, Number(r.horas) || 0, byRole[r.name] || 0));
+    const rows = cfg.roles.map(r => rowCalc(r.name, totalDe(r.presupuesto), byRole[r.name] || 0));
     const sinRol = byRole[NO_ROLE] || 0;
     const tot = rows.reduce((a, r) => ({ total: a.total + r.total, consumo: a.consumo + r.consumo }), { total: 0, consumo: 0 });
     const totalRow = rowCalc('Total', tot.total, tot.consumo + sinRol);
@@ -451,7 +468,6 @@
   function renderConfig(d) {
     const roleOpts = sel => [`<option value="">— Sin rol —</option>`]
       .concat(cfg.roles.map(r => `<option value="${esc(r.name)}"${r.name === sel ? ' selected' : ''}>${esc(r.name)}</option>`)).join('');
-    const prov = (cfg.provPct || 0) / 100;
     return `<div class="rg-cfg">
       <div class="rg-cfg-grid">
         <div class="rg-cfg-col">
@@ -467,20 +483,20 @@
               <input type="number" min="0" step="0.5" class="f-input" data-cfg="semanas" value="${cfg.semanas || ''}">
             </label>
             <label class="rg-field">Provisión (%)
-              <input type="number" min="0" max="100" step="1" class="f-input" data-cfg="provPct" value="${cfg.provPct}">
+              <input type="number" min="0" max="99" step="1" class="f-input" data-cfg="provPct" value="${cfg.provPct}">
             </label>
           </div>
 
           <div class="rg-cfg-title">Roles y presupuesto</div>
-          <div class="rg-hint">Horas totales del rol (presupuesto + provisión). La provisión es el ${fmtH(cfg.provPct)}% del total, como en la hoja de presupuesto del Excel.</div>
+          <div class="rg-hint">Escribe las horas de presupuesto de cada rol. La provisión y las horas totales se calculan solas: la provisión es el ${fmtH(cfg.provPct)}% de las horas totales, como en la hoja de presupuesto del Excel.</div>
           <table class="rg-tbl rg-tbl-cfg">
-            <thead><tr><th class="l">Rol</th><th>Horas totales</th><th>Presupuesto</th><th>Provisión</th><th></th></tr></thead>
+            <thead><tr><th class="l">Rol</th><th>Presupuesto</th><th>Provisión</th><th>Horas totales</th><th></th></tr></thead>
             <tbody>
               ${cfg.roles.map((r, i) => `<tr>
                 <td class="l"><input type="text" class="f-input rg-w" data-role-name="${i}" value="${esc(r.name)}"></td>
-                <td><input type="number" min="0" step="1" class="f-input rg-num" data-role-horas="${i}" value="${r.horas || ''}"></td>
-                <td>${fmtH((r.horas || 0) * (1 - prov))}</td>
-                <td>${fmtH((r.horas || 0) * prov)}</td>
+                <td><input type="number" min="0" step="any" class="f-input rg-num" data-role-pres="${i}" value="${r.presupuesto || ''}"></td>
+                <td>${fmtH(totalDe(r.presupuesto) - (r.presupuesto || 0))}</td>
+                <td class="rg-strong">${fmtH(totalDe(r.presupuesto))}</td>
                 <td><button class="rg-x" data-role-del="${i}" title="Quitar rol">✕</button></td></tr>`).join('')}
             </tbody>
           </table>
@@ -517,11 +533,11 @@
     on('[data-open-cfg]', 'click', () => { showConfig = true; render(); root.querySelector('.rg-cfg')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     on('[data-cfg]', 'change', e => {
       const k = e.target.dataset.cfg;
-      cfg[k] = (k === 'semanas' || k === 'provPct') ? (parseFloat(e.target.value) || 0) : e.target.value;
+      cfg[k] = k === 'provPct' ? clampPct(e.target.value) : k === 'semanas' ? (parseFloat(e.target.value) || 0) : e.target.value;
       saveCfg(); render();
     });
-    on('[data-role-horas]', 'change', e => {
-      cfg.roles[+e.target.dataset.roleHoras].horas = Math.max(0, parseFloat(e.target.value) || 0);
+    on('[data-role-pres]', 'change', e => {
+      cfg.roles[+e.target.dataset.rolePres].presupuesto = Math.max(0, parseFloat(e.target.value) || 0);
       saveCfg(); render();
     });
     on('[data-role-name]', 'change', e => {
@@ -543,7 +559,7 @@
     on('#rg-add-role', 'click', () => {
       let n = 1;
       while (cfg.roles.some(r => r.name === `Nuevo rol ${n}`)) n++;
-      cfg.roles.push({ name: `Nuevo rol ${n}`, horas: 0 });
+      cfg.roles.push({ name: `Nuevo rol ${n}`, presupuesto: 0 });
       saveCfg(); render();
     });
     on('[data-asign]', 'change', e => {
