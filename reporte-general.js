@@ -237,24 +237,24 @@
 
       <div class="rg-block-title">Control de ejecución presupuestal de horas por rol</div>
       <div class="rg-tbl-wrap">
-        <table class="rg-tbl">
+        <table class="rg-tbl rg-tbl-pres">
           <thead>
             <tr class="rg-grp">
               <th></th>
-              <th colspan="3">Planificación presupuestal</th>
-              <th colspan="3">Ejecución presupuesto base</th>
-              <th colspan="4">Control de provisión</th>
+              <th colspan="3" class="rg-p rg-s">Planificación presupuestal</th>
+              <th colspan="3" class="rg-e rg-s">Ejecución presupuesto base</th>
+              <th colspan="4" class="rg-c rg-s">Control de provisión</th>
             </tr>
-            <tr>
+            <tr class="rg-sub">
               <th class="l">Rol</th>
-              <th>Horas presupuesto</th><th>Horas provisión ${fmtH(cfg.provPct)}%</th><th>Horas totales</th>
-              <th>Horas consumo real</th><th>Horas saldo base</th><th>% Ejecución</th>
-              <th>Provisión utilizada</th><th>Provisión restante</th><th>% Uso provisión</th><th class="l">Estado</th>
+              <th class="rg-p rg-s">Horas presupuesto</th><th class="rg-p">Horas provisión ${fmtH(cfg.provPct)}%</th><th class="rg-p">Horas totales</th>
+              <th class="rg-e rg-s">Horas consumo real</th><th class="rg-e">Horas saldo base</th><th class="rg-e">% Ejecución</th>
+              <th class="rg-c rg-s">Provisión utilizada</th><th class="rg-c">Provisión restante</th><th class="rg-c">% Uso provisión</th><th class="l rg-c">Estado</th>
             </tr>
           </thead>
           <tbody>
             ${d.rows.map(r => rowHTML(r)).join('')}
-            ${d.sinRol > 0 ? `<tr class="rg-norole"><td class="l">${NO_ROLE}</td><td>—</td><td>—</td><td>—</td><td>${fmtH(d.sinRol)}</td><td colspan="6" class="l rg-muted">Asigna estos consultores a un rol</td></tr>` : ''}
+            ${d.sinRol > 0 ? `<tr class="rg-norole"><td class="l">${NO_ROLE}</td><td class="rg-p rg-s">—</td><td class="rg-p">—</td><td class="rg-p">—</td><td class="rg-e rg-s">${fmtH(d.sinRol)}</td><td colspan="2" class="rg-e"></td><td colspan="4" class="l rg-c rg-s rg-muted">Asigna estos consultores a un rol</td></tr>` : ''}
           </tbody>
           <tfoot>${rowHTML(d.totalRow, true)}</tfoot>
         </table>
@@ -293,16 +293,17 @@
 
   function rowHTML(r, isTotal) {
     const sinPres = r.total <= 0;
+    const neg = v => (!sinPres && v < 0 ? ' rg-neg' : '');
     return `<tr${isTotal ? ' class="rg-total"' : ''}>
       <td class="l">${esc(r.name)}</td>
-      <td>${fmtH(r.base)}</td><td>${fmtH(r.prov)}</td><td>${fmtH(r.total)}</td>
-      <td class="rg-strong">${fmtH(r.consumo)}</td>
-      <td class="${!sinPres && r.saldo < 0 ? 'rg-neg' : ''}">${sinPres ? '—' : fmtH(r.saldo)}</td>
-      <td>${fmtPct(r.ejec)}</td>
-      <td>${sinPres ? '—' : fmtH(r.provUsada)}</td>
-      <td class="${!sinPres && r.provRest < 0 ? 'rg-neg' : ''}">${sinPres ? '—' : fmtH(r.provRest)}</td>
-      <td>${sinPres ? '—' : fmtPct(r.usoProv)}</td>
-      <td class="l">${estadoPill(r.estado)}</td>
+      <td class="rg-p rg-s">${fmtH(r.base)}</td><td class="rg-p">${fmtH(r.prov)}</td><td class="rg-p">${fmtH(r.total)}</td>
+      <td class="rg-e rg-s rg-strong">${fmtH(r.consumo)}</td>
+      <td class="rg-e${neg(r.saldo)}">${sinPres ? '—' : fmtH(r.saldo)}</td>
+      <td class="rg-e">${fmtPct(r.ejec)}</td>
+      <td class="rg-c rg-s">${sinPres ? '—' : fmtH(r.provUsada)}</td>
+      <td class="rg-c${neg(r.provRest)}">${sinPres ? '—' : fmtH(r.provRest)}</td>
+      <td class="rg-c">${sinPres ? '—' : fmtPct(r.usoProv)}</td>
+      <td class="l rg-c">${estadoPill(r.estado)}</td>
     </tr>`;
   }
 

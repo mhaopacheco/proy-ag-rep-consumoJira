@@ -204,6 +204,29 @@ body.rg-lock{overflow:hidden}
 .rg-tbl tr.rg-grp th{text-align:center;color:var(--t2);border-bottom:none;padding-bottom:0}
 .rg-tbl tfoot td,.rg-tbl tr.rg-total td{background:var(--sf2);font-weight:800;border-top:2px solid var(--bd);border-bottom:none}
 .rg-tbl-month th,.rg-tbl-month td{min-width:74px}
+/* Bloques de la tabla presupuestal: planificación (azul), ejecución (verde), control (naranja) */
+.rg-tbl-pres{--rg-p:#0278D2;--rg-p-t:#0263AD;--rg-p-bg:rgba(2,120,210,.06);--rg-p-hd:rgba(2,120,210,.13);
+  --rg-e:#00897B;--rg-e-t:#00695F;--rg-e-bg:rgba(0,137,123,.06);--rg-e-hd:rgba(0,137,123,.13);
+  --rg-c:#E0531F;--rg-c-t:#A8400F;--rg-c-bg:rgba(252,94,50,.06);--rg-c-hd:rgba(252,94,50,.14)}
+:root[data-theme=dark] .rg-tbl-pres{--rg-p:#2E90E0;--rg-p-t:#7DBDF2;--rg-p-bg:rgba(46,144,224,.09);--rg-p-hd:rgba(46,144,224,.22);
+  --rg-e:#15AAAA;--rg-e-t:#5ED3C6;--rg-e-bg:rgba(21,170,170,.09);--rg-e-hd:rgba(21,170,170,.22);
+  --rg-c:#F07848;--rg-c-t:#F7A47F;--rg-c-bg:rgba(240,120,72,.09);--rg-c-hd:rgba(240,120,72,.22)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .rg-tbl-pres{--rg-p:#2E90E0;--rg-p-t:#7DBDF2;--rg-p-bg:rgba(46,144,224,.09);--rg-p-hd:rgba(46,144,224,.22);
+  --rg-e:#15AAAA;--rg-e-t:#5ED3C6;--rg-e-bg:rgba(21,170,170,.09);--rg-e-hd:rgba(21,170,170,.22);
+  --rg-c:#F07848;--rg-c-t:#F7A47F;--rg-c-bg:rgba(240,120,72,.09);--rg-c-hd:rgba(240,120,72,.22)}}
+.rg-tbl-pres .rg-p{background:var(--rg-p-bg)}.rg-tbl-pres .rg-e{background:var(--rg-e-bg)}.rg-tbl-pres .rg-c{background:var(--rg-c-bg)}
+/* Cada bloque se ve como una tarjeta: espacio del color de fondo entre bloques y entre filas */
+.rg-tbl-pres th,.rg-tbl-pres td{border-bottom:2px solid var(--sf)}
+.rg-tbl-pres .rg-s{border-left:14px solid var(--sf)}
+.rg-tbl-pres tbody td.l:first-child{background:var(--sf2)}
+.rg-tbl-pres tfoot td{border-top:2px solid var(--sf)}
+.rg-tbl-pres tr.rg-grp th{padding:7px 8px;font-size:11px;font-weight:800;letter-spacing:.06em;border-bottom:none}
+.rg-tbl-pres tr.rg-grp th.rg-p{background:var(--rg-p-hd);color:var(--rg-p-t);border-top:3px solid var(--rg-p);border-radius:8px 8px 0 0}
+.rg-tbl-pres tr.rg-grp th.rg-e{background:var(--rg-e-hd);color:var(--rg-e-t);border-top:3px solid var(--rg-e);border-radius:8px 8px 0 0}
+.rg-tbl-pres tr.rg-grp th.rg-c{background:var(--rg-c-hd);color:var(--rg-c-t);border-top:3px solid var(--rg-c);border-radius:8px 8px 0 0}
+.rg-tbl-pres tr.rg-sub th.rg-p{color:var(--rg-p-t)}.rg-tbl-pres tr.rg-sub th.rg-e{color:var(--rg-e-t)}.rg-tbl-pres tr.rg-sub th.rg-c{color:var(--rg-c-t)}
+.rg-tbl-pres tfoot td.rg-p{background:var(--rg-p-hd)}.rg-tbl-pres tfoot td.rg-e{background:var(--rg-e-hd)}.rg-tbl-pres tfoot td.rg-c{background:var(--rg-c-hd)}
+.rg-tbl-pres tr.rg-norole td.rg-p,.rg-tbl-pres tr.rg-norole td.rg-e,.rg-tbl-pres tr.rg-norole td.rg-c{background:rgba(252,94,50,.06)}
 .rg-strong{font-weight:700}
 .rg-muted{color:var(--t3)!important;font-weight:400}
 .rg-neg{color:#C42B1C!important}
