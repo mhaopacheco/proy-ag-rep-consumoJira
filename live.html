@@ -204,6 +204,14 @@ body.rg-lock{overflow:hidden}
 .rg-tbl tr.rg-grp th{text-align:center;color:var(--t2);border-bottom:none;padding-bottom:0}
 .rg-tbl tfoot td,.rg-tbl tr.rg-total td{background:var(--sf2);font-weight:800;border-top:2px solid var(--bd);border-bottom:none}
 .rg-tbl-month th,.rg-tbl-month td{min-width:74px}
+.rg-cons-btn{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 10px;padding:10px 14px;background:var(--sf2);border:1px dashed var(--bd);border-radius:8px;font-family:inherit;font-size:12px;font-weight:700;color:var(--ac);cursor:pointer;text-align:left}
+.rg-cons-btn:hover{border-color:var(--ac);border-style:solid}
+.rg-cons-btn[aria-expanded=true]{border-style:solid;border-color:var(--ac);border-radius:8px 8px 0 0;margin-bottom:0}
+.rg-cons-chev{display:inline-block;font-size:11px;transition:transform .15s}
+.rg-cons-btn[aria-expanded=true] .rg-cons-chev{transform:rotate(90deg)}
+.rg-cons-meta{margin-left:auto;font-weight:500;color:var(--t3);font-size:11px}
+.rg-cons-body{border:1px solid var(--ac);border-top:none;border-radius:0 0 8px 8px;padding:6px 8px 2px;margin-bottom:10px}
+.rg-cons-body .rg-tbl-wrap{margin-bottom:4px}
 /* Bloques de la tabla presupuestal: planificación (azul), ejecución (verde), control (naranja) */
 .rg-tbl-pres{--rg-p:#0278D2;--rg-p-t:#0263AD;--rg-p-bg:rgba(2,120,210,.06);--rg-p-hd:rgba(2,120,210,.13);
   --rg-e:#00897B;--rg-e-t:#00695F;--rg-e-bg:rgba(0,137,123,.06);--rg-e-hd:rgba(0,137,123,.13);

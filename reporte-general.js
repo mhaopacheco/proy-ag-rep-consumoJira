@@ -25,6 +25,7 @@
   let cfgProject = '';
   let corte = todayISO();
   let showConfig = false;
+  let showCons = false; // tabla mensual por consultor: oculta hasta que se despliega
 
   function todayISO() {
     const d = new Date();
@@ -285,10 +286,23 @@
 
       <div class="rg-block-title">Horas por mes</div>
       ${renderMonthTable('Rol', [...cfg.roles.map(r => r.name), ...(d.byRoleMonth[NO_ROLE] ? [NO_ROLE] : [])], d.byRoleMonth, d.monthList)}
-      ${renderMonthTable('Consultor', d.consultants, d.byConsMonth, d.monthList)}
+      ${renderConsToggle(d)}
       <div class="rg-note">Incluye todas las horas del proyecto registradas hasta la fecha de corte (no aplica los filtros de la tabla de casos). Cada issue vinculada se cuenta una sola vez aunque esté enlazada a varios casos.</div>
     `;
     bind(root, d);
+  }
+
+
+  /* Tabla mensual por consultor, plegada detrás de un botón desplegable */
+  function renderConsToggle(d) {
+    const tbl = renderMonthTable('Consultor', d.consultants, d.byConsMonth, d.monthList);
+    if (!tbl) return '';
+    return `<button class="rg-cons-btn" type="button" id="rg-cons-toggle" aria-expanded="${showCons}" aria-controls="rg-cons-body">
+        <span class="rg-cons-chev" aria-hidden="true">▸</span>
+        <span>${showCons ? 'Ocultar horas por consultor' : 'Horas por consultor'}</span>
+        <span class="rg-cons-meta">${d.consultants.length} consultor${d.consultants.length === 1 ? '' : 'es'} · ${fmtH(d.totalHoras)} h</span>
+      </button>
+      ${showCons ? `<div class="rg-cons-body" id="rg-cons-body">${tbl}</div>` : ''}`;
   }
 
   function rowHTML(r, isTotal) {
@@ -448,6 +462,7 @@
   function bind(root, d) {
     const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn));
     on('#rg-corte', 'change', e => { corte = e.target.value || todayISO(); render(); });
+    on('#rg-cons-toggle', 'click', () => { showCons = !showCons; render(); });
     on('#rg-toggle-cfg', 'click', () => { showConfig = !showConfig; render(); });
     on('[data-open-cfg]', 'click', () => { showConfig = true; render(); root.querySelector('.rg-cfg')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     on('[data-cfg]', 'change', e => {
