@@ -212,6 +212,32 @@ body.rg-lock{overflow:hidden}
 .rg-cons-meta{margin-left:auto;font-weight:500;color:var(--t3);font-size:11px}
 .rg-cons-body{border:1px solid var(--ac);border-top:none;border-radius:0 0 8px 8px;padding:6px 8px 2px;margin-bottom:10px}
 .rg-cons-body .rg-tbl-wrap{margin-bottom:4px}
+/* Barras de ejecución presupuestal por rol */
+.rgb-bar,.rgb-legend{--ok:#1E9E5A;--over:#D93025;--trk:#D6E0EA;--mk:#11273C}
+:root[data-theme=dark] .rgb-bar,:root[data-theme=dark] .rgb-legend{--ok:#34C27A;--over:#F05A4F;--trk:#2B4766;--mk:#E0EAF6}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .rgb-bar,:root:not([data-theme=light]) .rgb-legend{--ok:#34C27A;--over:#F05A4F;--trk:#2B4766;--mk:#E0EAF6}}
+.rgb-legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:11px;color:var(--t2);margin:2px 0 10px}
+.rgb-legend span{display:inline-flex;align-items:center;gap:6px}
+.rgb-sw{display:inline-block;width:14px;height:9px;border-radius:3px}
+.rgb-sw.ok{background:var(--ok)}.rgb-sw.over{background:var(--over)}.rgb-sw.tr{background:var(--trk)}
+.rgb-sw.mk{width:3px;height:13px;background:var(--mk);border-radius:1px}
+.rgb-sw.lim{width:0;height:13px;border-left:2px dashed var(--t3);border-radius:0}
+.rgb-list{display:flex;flex-direction:column;border:1px solid var(--bd);border-radius:8px;overflow:hidden;margin-bottom:10px}
+.rgb-row{display:grid;grid-template-columns:170px 1fr 190px 160px;gap:18px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--bd)}
+.rgb-row.tot{background:var(--sf2);border-bottom:none;border-top:2px solid var(--bd)}
+.rgb-row.tot .rgb-name{font-weight:800}
+.rgb-row.rg-norole{background:rgba(252,94,50,.06)}
+.rgb-name{font-size:13px;font-weight:600;color:var(--t1)}
+.rgb-num{font-size:12px;color:var(--t2);text-align:right;font-variant-numeric:tabular-nums;display:flex;flex-direction:column}
+.rgb-num b{font-size:14px;color:var(--t1)}.rgb-num small{font-size:10px;color:var(--t3)}
+.rgb-bar{position:relative;height:14px;width:100%}
+.rgb-track{position:absolute;left:0;top:0;bottom:0;background:var(--trk);border-radius:7px}
+.rgb-fill{position:absolute;left:0;top:2px;bottom:2px;border-radius:5px}
+.rgb-fill.ok{background:var(--ok)}.rgb-fill.over{background:var(--over)}
+.rgb-limit{position:absolute;top:-3px;bottom:-3px;width:0;border-left:2px dashed var(--t3)}
+.rgb-mark{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--mk);border-radius:2px;box-shadow:0 0 0 1.5px var(--sf)}
+.rgb-none{font-size:11px;color:var(--t3);line-height:14px}
+@media(max-width:900px){.rgb-row{grid-template-columns:1fr auto;gap:8px 12px}.rgb-row .rgb-bar{grid-column:1/-1;grid-row:2}.rgb-num{grid-row:3}.rgb-st{grid-row:3;justify-self:end}}
 /* Bloques de la tabla presupuestal: planificación (azul), ejecución (verde), control (naranja) */
 .rg-tbl-pres{--rg-p:#0278D2;--rg-p-t:#0263AD;--rg-p-bg:rgba(2,120,210,.06);--rg-p-hd:rgba(2,120,210,.13);
   --rg-e:#00897B;--rg-e-t:#00695F;--rg-e-bg:rgba(0,137,123,.06);--rg-e-hd:rgba(0,137,123,.13);
