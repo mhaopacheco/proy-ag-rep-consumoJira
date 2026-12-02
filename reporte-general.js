@@ -25,7 +25,8 @@
   let cfgProject = '';
   let corte = todayISO();
   let showConfig = false;
-  let showCons = false; // tabla mensual por consultor: oculta hasta que se despliega
+  let showCons = false;
+  let showDet = false;  // tabla presupuestal completa: oculta tras "Más detalle" // tabla mensual por consultor: oculta hasta que se despliega
 
   function todayISO() {
     const d = new Date();
@@ -237,29 +238,13 @@
       ${sinAsignar.length ? `<div class="rg-alert">⚠ ${sinAsignar.length} consultor(es) sin rol asignado: ${sinAsignar.map(esc).join(', ')}. Sus horas no cuentan en el presupuesto de ningún rol. <button class="rg-link" data-open-cfg>Asignar roles</button></div>` : ''}
 
       <div class="rg-block-title">Control de ejecución presupuestal de horas por rol</div>
-      <div class="rg-tbl-wrap">
-        <table class="rg-tbl rg-tbl-pres">
-          <thead>
-            <tr class="rg-grp">
-              <th></th>
-              <th colspan="3" class="rg-p rg-s">Planificación presupuestal</th>
-              <th colspan="3" class="rg-e rg-s">Ejecución presupuesto base</th>
-              <th colspan="4" class="rg-c rg-s">Control de provisión</th>
-            </tr>
-            <tr class="rg-sub">
-              <th class="l">Rol</th>
-              <th class="rg-p rg-s">Horas presupuesto</th><th class="rg-p">Horas provisión ${fmtH(cfg.provPct)}%</th><th class="rg-p">Horas totales</th>
-              <th class="rg-e rg-s">Horas consumo real</th><th class="rg-e">Horas saldo base</th><th class="rg-e">% Ejecución</th>
-              <th class="rg-c rg-s">Provisión utilizada</th><th class="rg-c">Provisión restante</th><th class="rg-c">% Uso provisión</th><th class="l rg-c">Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${d.rows.map(r => rowHTML(r)).join('')}
-            ${d.sinRol > 0 ? `<tr class="rg-norole"><td class="l">${NO_ROLE}</td><td class="rg-p rg-s">—</td><td class="rg-p">—</td><td class="rg-p">—</td><td class="rg-e rg-s">${fmtH(d.sinRol)}</td><td colspan="2" class="rg-e"></td><td colspan="4" class="l rg-c rg-s rg-muted">Asigna estos consultores a un rol</td></tr>` : ''}
-          </tbody>
-          <tfoot>${rowHTML(d.totalRow, true)}</tfoot>
-        </table>
-      </div>
+      ${renderBars(d)}
+      <button class="rg-cons-btn" type="button" id="rg-det-toggle" aria-expanded="${showDet}" aria-controls="rg-det-body">
+        <span class="rg-cons-chev" aria-hidden="true">▸</span>
+        <span>${showDet ? 'Ocultar detalle' : 'Más detalle'}</span>
+        <span class="rg-cons-meta">Planificación, ejecución y control de provisión por rol</span>
+      </button>
+      ${showDet ? `<div class="rg-cons-body" id="rg-det-body">${renderPresTable(d)}</div>` : ''}
 
       <div class="rg-block-title">Control de ejecución de horas del equipo</div>
       <div class="rg-team">
@@ -303,6 +288,70 @@
         <span class="rg-cons-meta">${d.consultants.length} consultor${d.consultants.length === 1 ? '' : 'es'} · ${fmtH(d.totalHoras)} h</span>
       </button>
       ${showCons ? `<div class="rg-cons-body" id="rg-cons-body">${tbl}</div>` : ''}`;
+  }
+
+
+  /* Barras de ejecución por rol: la pista son las horas totales, el relleno el
+     consumo real y la marca las horas de presupuesto base. El relleno es verde
+     mientras no supere las horas totales y rojo cuando las supera; en ese caso la
+     barra se alarga y una línea punteada marca dónde terminaban las horas totales. */
+  function barHTML(r) {
+    if (r.total <= 0) return '<div class="rgb-bar"><div class="rgb-none">Sin presupuesto configurado</div></div>';
+    const sc = Math.max(r.total, r.consumo);
+    const over = r.consumo > r.total;
+    return `<div class="rgb-bar" title="Consumo real ${fmtH(r.consumo)} h de ${fmtH(r.total)} h totales · presupuesto ${fmtH(r.base)} h">
+      <div class="rgb-track" style="width:${r.total / sc * 100}%"></div>
+      <div class="rgb-fill ${over ? 'over' : 'ok'}" style="width:${r.consumo / sc * 100}%"></div>
+      ${over ? `<div class="rgb-limit" style="left:${r.total / sc * 100}%"></div>` : ''}
+      <div class="rgb-mark" style="left:${r.base / sc * 100}%"></div>
+    </div>`;
+  }
+  function renderBars(d) {
+    const line = (r, cls) => {
+      const over = r.total > 0 && r.consumo > r.total;
+      return `<div class="rgb-row${cls ? ' ' + cls : ''}">
+        <div class="rgb-name">${esc(r.name)}</div>
+        ${barHTML(r)}
+        <div class="rgb-num"><span><b class="${over ? 'rg-neg' : ''}">${fmtH(r.consumo)}</b> / ${r.total > 0 ? fmtH(r.total) : '—'} h</span>
+          <small>${r.total > 0 ? fmtPct(r.consumo / r.total) + ' de las horas totales' : 'Sin horas totales'}</small></div>
+        <div class="rgb-st">${estadoPill(r.estado)}</div>
+      </div>`;
+    };
+    const sinRol = d.sinRol > 0 ? line({ name: NO_ROLE, total: 0, base: 0, consumo: d.sinRol, estado: null }, 'rg-norole') : '';
+    return `<div class="rgb-legend">
+        <span><i class="rgb-sw ok"></i>Consumo real (dentro de horas totales)</span>
+        <span><i class="rgb-sw over"></i>Consumo real (supera horas totales)</span>
+        <span><i class="rgb-sw tr"></i>Horas totales</span>
+        <span><i class="rgb-sw lim"></i>Fin de horas totales (si se superan)</span>
+        <span><i class="rgb-sw mk"></i>Horas presupuesto</span>
+      </div>
+      <div class="rgb-list">${d.rows.map(r => line(r)).join('')}${sinRol}${line(d.totalRow, 'tot')}</div>`;
+  }
+
+  function renderPresTable(d) {
+    return `<div class="rg-tbl-wrap">
+        <table class="rg-tbl rg-tbl-pres">
+          <thead>
+            <tr class="rg-grp">
+              <th></th>
+              <th colspan="3" class="rg-p rg-s">Planificación presupuestal</th>
+              <th colspan="3" class="rg-e rg-s">Ejecución presupuesto base</th>
+              <th colspan="4" class="rg-c rg-s">Control de provisión</th>
+            </tr>
+            <tr class="rg-sub">
+              <th class="l">Rol</th>
+              <th class="rg-p rg-s">Horas presupuesto</th><th class="rg-p">Horas provisión ${fmtH(cfg.provPct)}%</th><th class="rg-p">Horas totales</th>
+              <th class="rg-e rg-s">Horas consumo real</th><th class="rg-e">Horas saldo base</th><th class="rg-e">% Ejecución</th>
+              <th class="rg-c rg-s">Provisión utilizada</th><th class="rg-c">Provisión restante</th><th class="rg-c">% Uso provisión</th><th class="l rg-c">Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${d.rows.map(r => rowHTML(r)).join('')}
+            ${d.sinRol > 0 ? `<tr class="rg-norole"><td class="l">${NO_ROLE}</td><td class="rg-p rg-s">—</td><td class="rg-p">—</td><td class="rg-p">—</td><td class="rg-e rg-s">${fmtH(d.sinRol)}</td><td colspan="2" class="rg-e"></td><td colspan="4" class="l rg-c rg-s rg-muted">Asigna estos consultores a un rol</td></tr>` : ''}
+          </tbody>
+          <tfoot>${rowHTML(d.totalRow, true)}</tfoot>
+        </table>
+      </div>`;
   }
 
   function rowHTML(r, isTotal) {
@@ -462,6 +511,7 @@
   function bind(root, d) {
     const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn));
     on('#rg-corte', 'change', e => { corte = e.target.value || todayISO(); render(); });
+    on('#rg-det-toggle', 'click', () => { showDet = !showDet; render(); });
     on('#rg-cons-toggle', 'click', () => { showCons = !showCons; render(); });
     on('#rg-toggle-cfg', 'click', () => { showConfig = !showConfig; render(); });
     on('[data-open-cfg]', 'click', () => { showConfig = true; render(); root.querySelector('.rg-cfg')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
