@@ -383,14 +383,15 @@
   /* ── FORECAST: horas que le quedan a cada rol + tablas mensuales ── */
   function forecastCard(r, tot) {
     if (r.total <= 0) return `<div class="rg-fc-card"><div class="rg-fc-role">${esc(r.name)}</div><div class="rg-muted">Sin presupuesto configurado</div></div>`;
-    const pres = r.base - r.consumo;   // horas para agotar el presupuesto base
-    const totl = r.total - r.consumo;  // horas para agotar las horas totales (presupuesto + provisión)
-    const exc = v => v < 0 ? 'Excedido ' : '';
+    const pres = r.base - r.consumo; // horas para agotar el presupuesto base (negativo = excedido)
+    // Abajo: horas de provisión que quedan. Si ya se superaron las horas totales, cuánto se excedieron.
+    const prov = r.provRest;
     return `<div class="rg-fc-card${tot ? ' tot' : ''}${pres < 0 ? ' neg' : ''}">
       <div class="rg-fc-role"><span>${esc(r.name)}</span>${pres < 0 ? '<span class="rg-fc-tag">Excedido</span>' : ''}</div>
       <div class="rg-fc-big${pres < 0 ? ' rg-neg' : ''}">${fmtH(Math.abs(pres))} h</div>
-      <div class="rg-fc-lbl">${pres < 0 ? 'por encima de' : 'para agotar'} las horas presupuestadas (${fmtH(r.base)} h)</div>
-      <div class="rg-fc-sm"><b class="${totl < 0 ? 'rg-neg' : ''}">${exc(totl)}${fmtH(Math.abs(totl))} h</b> ${totl < 0 ? 'por encima de' : 'para agotar'} las horas totales (${fmtH(r.total)} h)</div>
+      <div class="rg-fc-sm">${prov < 0
+        ? `<b class="rg-neg">Excedido en ${fmtH(-prov)} horas</b>`
+        : `Provisión: <b>${fmtH(prov)} h</b>`}</div>
     </div>`;
   }
   function renderForecast(d) {
