@@ -333,9 +333,11 @@
   function renderConsToggle(d) {
     const tbl = renderFcTable('Consultor', d.consultants, d.byConsMonth, d);
     if (!tbl) return '';
+    const consDiffs = fcDiffCount(d, 'Consultor');
     return `<button class="rg-cons-btn" type="button" id="rg-cons-toggle" aria-expanded="${showCons}" aria-controls="rg-cons-body">
         <span class="rg-cons-chev" aria-hidden="true">▸</span>
         <span>${showCons ? 'Ocultar horas por consultor' : 'Horas por consultor'}</span>
+        ${consDiffs && cfg.fcWarn ? `<span class="rg-cons-warn">⚠ ${consDiffs} diferencia${consDiffs === 1 ? '' : 's'} con Jira</span>` : ''}
         <span class="rg-cons-meta">${d.consultants.length} consultor${d.consultants.length === 1 ? '' : 'es'} · ${fmtH(d.totalHoras)} h</span>
       </button>
       ${showCons ? `<div class="rg-cons-body" id="rg-cons-body">${tbl}</div>` : ''}`;
@@ -448,10 +450,10 @@
       Consultor: d.consultants,
     };
   }
-  function fcDiffCount(d) {
+  function fcDiffCount(d, only) {
     const names = fcNames(d), months = fcMonths(d);
     let c = 0;
-    [['Rol', d.byRoleMonth], ['Consultor', d.byConsMonth]].forEach(([k, data]) =>
+    [['Rol', d.byRoleMonth], ['Consultor', d.byConsMonth]].filter(([k]) => !only || k === only).forEach(([k, data]) =>
       names[k].forEach(n => months.forEach(m => { if (fcCell(k, n, m, data, d).diff) c++; })));
     return c;
   }
