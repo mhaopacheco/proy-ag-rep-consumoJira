@@ -26,7 +26,8 @@
   let corte = todayISO();
   let showConfig = false;
   let showCons = false;
-  let showDet = false;  // tabla presupuestal completa: oculta tras "Más detalle" // tabla mensual por consultor: oculta hasta que se despliega
+  let showDet = false;
+  let view = 'reporte'; // 'reporte' o 'forecast'  // tabla presupuestal completa: oculta tras "Más detalle" // tabla mensual por consultor: oculta hasta que se despliega
 
   function todayISO() {
     const d = new Date();
@@ -245,6 +246,7 @@
           <label class="rg-corte">Fecha de corte
             <input type="date" class="f-input" id="rg-corte" value="${esc(corte)}">
           </label>
+          <button class="rg-btn${view === 'forecast' ? ' rg-btn-on' : ''}" id="rg-forecast" type="button">${view === 'forecast' ? '← Volver al reporte' : '📈 Forecast'}</button>
           <button class="rg-btn" id="rg-toggle-cfg">${showConfig ? 'Ocultar configuración' : '⚙ Configurar roles y presupuesto'}</button>
         </div>
       </div>
@@ -261,6 +263,7 @@
 
       ${sinAsignar.length ? `<div class="rg-alert">⚠ ${sinAsignar.length} consultor(es) sin rol asignado: ${sinAsignar.map(esc).join(', ')}. Sus horas no cuentan en el presupuesto de ningún rol. <button class="rg-link" data-open-cfg>Asignar roles</button></div>` : ''}
 
+      ${view === 'forecast' ? renderForecast(d) : `
       <div class="rg-block-title">Control de ejecución presupuestal de horas por rol</div>
       ${renderBars(d)}
       <button class="rg-cons-btn" type="button" id="rg-det-toggle" aria-expanded="${showDet}" aria-controls="rg-det-body">
@@ -293,9 +296,7 @@
         </div>
       </div>
 
-      <div class="rg-block-title">Horas por mes</div>
-      ${renderMonthTable('Rol', [...cfg.roles.map(r => r.name), ...(d.byRoleMonth[NO_ROLE] ? [NO_ROLE] : [])], d.byRoleMonth, d.monthList)}
-      ${renderConsToggle(d)}
+      `}
       <div class="rg-note">Incluye todas las horas del proyecto registradas hasta la fecha de corte (no aplica los filtros de la tabla de casos). Cada issue vinculada se cuenta una sola vez aunque esté enlazada a varios casos.</div>
     `;
     bind(root, d);
@@ -376,6 +377,28 @@
           <tfoot>${rowHTML(d.totalRow, true)}</tfoot>
         </table>
       </div>`;
+  }
+
+
+  /* ── FORECAST: horas que le quedan a cada rol + tablas mensuales ── */
+  function forecastCard(r, tot) {
+    if (r.total <= 0) return `<div class="rg-fc-card"><div class="rg-fc-role">${esc(r.name)}</div><div class="rg-muted">Sin presupuesto configurado</div></div>`;
+    const pres = r.base - r.consumo;   // horas para agotar el presupuesto base
+    const totl = r.total - r.consumo;  // horas para agotar las horas totales (presupuesto + provisión)
+    const exc = v => v < 0 ? 'Excedido ' : '';
+    return `<div class="rg-fc-card${tot ? ' tot' : ''}${pres < 0 ? ' neg' : ''}">
+      <div class="rg-fc-role"><span>${esc(r.name)}</span>${pres < 0 ? '<span class="rg-fc-tag">Excedido</span>' : ''}</div>
+      <div class="rg-fc-big${pres < 0 ? ' rg-neg' : ''}">${fmtH(Math.abs(pres))} h</div>
+      <div class="rg-fc-lbl">${pres < 0 ? 'por encima de' : 'para agotar'} las horas presupuestadas (${fmtH(r.base)} h)</div>
+      <div class="rg-fc-sm"><b class="${totl < 0 ? 'rg-neg' : ''}">${exc(totl)}${fmtH(Math.abs(totl))} h</b> ${totl < 0 ? 'por encima de' : 'para agotar'} las horas totales (${fmtH(r.total)} h)</div>
+    </div>`;
+  }
+  function renderForecast(d) {
+    return `<div class="rg-block-title">Horas restantes por rol</div>
+      <div class="rg-fc-grid">${d.rows.map(r => forecastCard(r)).join('')}${forecastCard(d.totalRow, true)}</div>
+      <div class="rg-block-title">Forecast</div>
+      ${renderMonthTable('Rol', [...cfg.roles.map(r => r.name), ...(d.byRoleMonth[NO_ROLE] ? [NO_ROLE] : [])], d.byRoleMonth, d.monthList)}
+      ${renderConsToggle(d)}`;
   }
 
   function rowHTML(r, isTotal) {
@@ -536,6 +559,7 @@
     on('#rg-corte', 'change', e => { corte = e.target.value || todayISO(); render(); });
     on('#rg-det-toggle', 'click', () => { showDet = !showDet; render(); });
     on('#rg-cons-toggle', 'click', () => { showCons = !showCons; render(); });
+    on('#rg-forecast', 'click', () => { view = view === 'forecast' ? 'reporte' : 'forecast'; render(); });
     on('#rg-toggle-cfg', 'click', () => { showConfig = !showConfig; render(); });
     on('[data-open-cfg]', 'click', () => { showConfig = true; render(); root.querySelector('.rg-cfg')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     on('[data-cfg]', 'change', e => {
