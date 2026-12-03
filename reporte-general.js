@@ -352,11 +352,18 @@
     if (r.total <= 0) return '<div class="rgb-bar"><div class="rgb-none">Sin presupuesto configurado</div></div>';
     const sc = Math.max(r.total, r.consumo);
     const over = r.consumo > r.total;
+    const pT = r.total / sc * 100, pB = r.base / sc * 100;
+    // Marca grande = horas totales; marca delgada = horas presupuesto. Cada una con su etiqueta debajo:
+    // la de presupuesto termina en su marca y la de totales empieza en la suya (o termina, si está al final),
+    // así no se montan aunque las marcas queden cerca.
+    const totAlign = pT > 85 ? 'end' : 'start';
     return `<div class="rgb-bar" title="Consumo real ${fmtH(r.consumo)} h de ${fmtH(r.total)} h totales · presupuesto ${fmtH(r.base)} h">
-      <div class="rgb-track" style="width:${r.total / sc * 100}%"></div>
+      <div class="rgb-track" style="width:${pT}%"></div>
       <div class="rgb-fill ${over ? 'over' : 'ok'}" style="width:${r.consumo / sc * 100}%"></div>
-      ${over ? `<div class="rgb-limit" style="left:${r.total / sc * 100}%"></div>` : ''}
-      <div class="rgb-mark" style="left:${r.base / sc * 100}%"></div>
+      <div class="rgb-limit" style="left:${pB}%"></div>
+      <div class="rgb-mark" style="left:${pT}%"></div>
+      <div class="rgb-lbl end" style="left:${pB}%">Horas presupuesto</div>
+      <div class="rgb-lbl tot ${totAlign}" style="left:${pT}%">Horas totales</div>
     </div>`;
   }
   function renderBars(d) {
@@ -365,7 +372,7 @@
       return `<div class="rgb-row${cls ? ' ' + cls : ''}">
         <div class="rgb-name">${esc(r.name)}</div>
         ${barHTML(r)}
-        <div class="rgb-num"><span><b class="${over ? 'rg-neg' : ''}">${fmtH(r.consumo)}</b> / ${r.total > 0 ? fmtH(r.total) : '—'} h</span>
+        <div class="rgb-num"><span><span class="rgb-cons${over ? ' rg-neg' : ''}">${fmtH(r.consumo)}</span> / <b class="rgb-tot">${r.total > 0 ? fmtH(r.total) + ' h' : '—'}</b></span>
           <small>${r.total > 0 ? fmtPct(r.consumo / r.total) + ' de las horas totales' : 'Sin horas totales'}</small></div>
         <div class="rgb-st">${estadoPill(r.estado)}</div>
       </div>`;
@@ -375,8 +382,8 @@
         <span><i class="rgb-sw ok"></i>Consumo real (dentro de horas totales)</span>
         <span><i class="rgb-sw over"></i>Consumo real (supera horas totales)</span>
         <span><i class="rgb-sw tr"></i>Horas totales</span>
-        <span><i class="rgb-sw lim"></i>Fin de horas totales (si se superan)</span>
-        <span><i class="rgb-sw mk"></i>Horas presupuesto</span>
+        <span><i class="rgb-sw mk"></i>Marca de horas totales</span>
+        <span><i class="rgb-sw lim"></i>Marca de horas presupuesto</span>
       </div>
       <div class="rgb-list">${d.rows.map(r => line(r)).join('')}${sinRol}${line(d.totalRow, 'tot')}</div>`;
   }
