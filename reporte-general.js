@@ -47,6 +47,13 @@
     if (n === null || n === undefined || !isFinite(n)) return '—';
     return (Math.round(n * 1000) / 10).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + '%';
   }
+  // % entero redondeado "hacia arriba desde ,5": 43,8% → 44%, 216,4% → 216%, 12,5% → 13%.
+  // Se corrige el error de coma flotante antes de redondear (0,145 × 100 = 14,4999…).
+  function fmtPctEntero(n) {
+    if (n === null || n === undefined || !isFinite(n)) return '—';
+    const v = Math.round(n * 100 * 1e6) / 1e6;
+    return Math.floor(v + 0.5).toLocaleString('es-CO') + '%';
+  }
   function fmtFecha(iso) {
     if (!iso) return '—';
     const [y, m, d] = iso.split('-');
@@ -379,10 +386,10 @@
       <td class="rg-p rg-s">${fmtH(r.base)}</td><td class="rg-p">${fmtH(r.prov)}</td><td class="rg-p">${fmtH(r.total)}</td>
       <td class="rg-e rg-s rg-strong">${fmtH(r.consumo)}</td>
       <td class="rg-e${neg(r.saldo)}">${sinPres ? '—' : fmtH(r.saldo)}</td>
-      <td class="rg-e">${fmtPct(r.ejec)}</td>
+      <td class="rg-e">${fmtPctEntero(r.ejec)}</td>
       <td class="rg-c rg-s">${sinPres ? '—' : fmtH(r.provUsada)}</td>
       <td class="rg-c${neg(r.provRest)}">${sinPres ? '—' : fmtH(r.provRest)}</td>
-      <td class="rg-c">${sinPres ? '—' : fmtPct(r.usoProv)}</td>
+      <td class="rg-c">${sinPres ? '—' : fmtPctEntero(r.usoProv)}</td>
       <td class="l rg-c">${estadoPill(r.estado)}</td>
     </tr>`;
   }
