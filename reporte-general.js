@@ -25,9 +25,10 @@
   let cfgProject = '';
   let corte = todayISO();
   let showConfig = false;
-  let showCons = false;
-  let showDet = false;
-  let view = 'reporte'; // 'reporte' o 'forecast'  // tabla presupuestal completa: oculta tras "Más detalle" // tabla mensual por consultor: oculta hasta que se despliega
+  let showCons = false;  // tabla mensual por consultor: oculta hasta que se despliega
+  let showDet = false;   // tabla presupuestal completa: oculta tras "Más detalle"
+  let view = 'reporte';  // 'reporte' o 'forecast'
+  let fcDraft = null;    // copia de cfg.fc mientras se edita el forecast (null = sin editar)
 
   function todayISO() {
     const d = new Date();
@@ -116,6 +117,30 @@
       provPct,
       roles,
       asign: c.asign && typeof c.asign === 'object' ? { ...c.asign } : {},
+      fc: normalizeFc(c.fc),
+      fcWarn: c.fcWarn !== false,
+    };
+  }
+  // Forecast editado: valores escritos a mano por tabla (Rol / Consultor), nombre y mes,
+  // y meses agregados para proyectar. Un valor editado no cambia con Jira hasta sincronizarlo.
+  function normalizeFc(f) {
+    f = f && typeof f === 'object' ? f : {};
+    const tbl = t => {
+      const out = {};
+      if (t && typeof t === 'object') Object.keys(t).forEach(n => {
+        const row = t[n];
+        if (!row || typeof row !== 'object') return;
+        Object.keys(row).forEach(m => {
+          const v = Number(row[m]);
+          if (/^\d{4}-\d{2}$/.test(m) && isFinite(v)) (out[n] = out[n] || {})[m] = Math.max(0, v);
+        });
+      });
+      return out;
+    };
+    return {
+      Rol: tbl(f.Rol),
+      Consultor: tbl(f.Consultor),
+      extra: Array.isArray(f.extra) ? [...new Set(f.extra.filter(m => /^\d{4}-\d{2}$/.test(m)))].sort() : [],
     };
   }
   // La provisión es un % de las horas totales, así que no puede llegar a 100%.
@@ -224,6 +249,7 @@
     if (project !== cfgProject) {
       cfgProject = project;
       cfg = loadCfg(project, entries);
+      fcDraft = null;
     }
     const d = compute(entries);
 
@@ -305,7 +331,7 @@
 
   /* Tabla mensual por consultor, plegada detrás de un botón desplegable */
   function renderConsToggle(d) {
-    const tbl = renderMonthTable('Consultor', d.consultants, d.byConsMonth, d.monthList);
+    const tbl = renderFcTable('Consultor', d.consultants, d.byConsMonth, d);
     if (!tbl) return '';
     return `<button class="rg-cons-btn" type="button" id="rg-cons-toggle" aria-expanded="${showCons}" aria-controls="rg-cons-body">
         <span class="rg-cons-chev" aria-hidden="true">▸</span>
@@ -396,8 +422,99 @@
     return `<div class="rg-block-title">Horas restantes por rol</div>
       <div class="rg-fc-grid">${d.rows.map(r => forecastCard(r)).join('')}${forecastCard(d.totalRow, true)}</div>
       <div class="rg-block-title">Forecast</div>
-      ${renderMonthTable('Rol', [...cfg.roles.map(r => r.name), ...(d.byRoleMonth[NO_ROLE] ? [NO_ROLE] : [])], d.byRoleMonth, d.monthList)}
-      ${renderConsToggle(d)}`;
+      ${renderFcTables(d)}`;
+  }
+
+  /* Tablas del forecast con edición manual, meses proyectados y avisos de diferencias con Jira */
+  function fcData() { return fcDraft || cfg.fc; }
+  function nextMonth(ym) {
+    let [y, m] = ym.split('-').map(Number);
+    m++; if (m > 12) { m = 1; y++; }
+    return `${y}-${String(m).padStart(2, '0')}`;
+  }
+  function fcMonths(d) {
+    return [...new Set([...d.monthList, ...fcData().extra])].sort();
+  }
+  function fcCell(kind, n, m, data, d) {
+    const jira = (data[n] || {})[m] || 0;
+    const o = ((fcData()[kind] || {})[n] || {})[m];
+    const edited = o !== undefined;
+    const proj = !d.monthList.includes(m); // mes agregado a mano, sin datos de Jira todavía
+    return { v: edited ? o : jira, jira, edited, proj, diff: edited && !proj && Math.abs(o - jira) > 0.004 };
+  }
+  function fcNames(d) {
+    return {
+      Rol: [...cfg.roles.map(r => r.name), ...(d.byRoleMonth[NO_ROLE] ? [NO_ROLE] : [])],
+      Consultor: d.consultants,
+    };
+  }
+  function fcDiffCount(d) {
+    const names = fcNames(d), months = fcMonths(d);
+    let c = 0;
+    [['Rol', d.byRoleMonth], ['Consultor', d.byConsMonth]].forEach(([k, data]) =>
+      names[k].forEach(n => months.forEach(m => { if (fcCell(k, n, m, data, d).diff) c++; })));
+    return c;
+  }
+  function renderFcTable(kind, names, data, d) {
+    const months = fcMonths(d);
+    if (!names.length || !months.length) return '';
+    const editing = !!fcDraft, warn = cfg.fcWarn;
+    const colTot = {};
+    let grand = 0;
+    const body = names.map(n => {
+      let rowTot = 0;
+      const cells = months.map(m => {
+        const c = fcCell(kind, n, m, data, d);
+        rowTot += c.v; colTot[m] = (colTot[m] || 0) + c.v;
+        const showW = c.diff && warn;
+        const cls = [c.proj ? 'rg-fc-proj' : '', showW ? 'rg-fc-warn' : '', !c.v && !editing ? 'rg-muted' : ''].filter(Boolean).join(' ');
+        const tip = c.diff ? ` title="Editado: ${fmtH(c.v)} h · Jira: ${fmtH(c.jira)} h"` : '';
+        if (editing) {
+          return `<td class="${cls}"${tip}><input class="rg-fc-in" inputmode="decimal" value="${c.v ? fmtH(c.v) : ''}" placeholder="0"
+              data-fc-kind="${kind}" data-fc-name="${esc(n)}" data-fc-month="${m}" aria-label="${esc(n)} ${monthLabel(m)}">${c.diff
+            ? `<button class="rg-fc-sync" type="button" data-fc-sync="${kind}" data-fc-name="${esc(n)}" data-fc-month="${m}" title="Sincronizar con Jira (${fmtH(c.jira)} h)">↻</button>` : ''}</td>`;
+        }
+        return `<td class="${cls}"${tip}>${c.v ? fmtH(c.v) : '·'}${showW ? `<small class="rg-fc-jira">Jira ${fmtH(c.jira)}</small>` : ''}</td>`;
+      }).join('');
+      grand += rowTot;
+      return `<tr><td class="l">${esc(n)}</td>${cells}${editing ? '<td></td>' : ''}<td class="rg-strong">${fmtH(rowTot)}</td></tr>`;
+    }).join('');
+    const head = months.map(m => {
+      const proj = !d.monthList.includes(m);
+      const del = editing && proj && fcData().extra.includes(m)
+        ? ` <button class="rg-fc-delm" type="button" data-fc-delmonth="${m}" title="Quitar este mes proyectado">✕</button>` : '';
+      return `<th class="${proj ? 'rg-fc-proj' : ''}">${monthLabel(m)}${del}${proj ? '<span class="rg-fc-projlbl">Proyectado</span>' : ''}</th>`;
+    }).join('');
+    return `<div class="rg-tbl-wrap"><table class="rg-tbl rg-tbl-month${editing ? ' rg-fc-editing' : ''}">
+      <thead><tr><th class="l">${kind}</th>${head}${editing ? '<th><button class="rg-fc-add" type="button" data-fc-addmonth>+ Agregar mes</button></th>' : ''}<th>Total</th></tr></thead>
+      <tbody>${body}</tbody>
+      <tfoot><tr><td class="l">Total</td>${months.map(m => `<td class="${d.monthList.includes(m) ? '' : 'rg-fc-proj'}">${fmtH(colTot[m] || 0)}</td>`).join('')}${editing ? '<td></td>' : ''}<td>${fmtH(grand)}</td></tr></tfoot>
+    </table></div>`;
+  }
+  function renderFcTables(d) {
+    const names = fcNames(d);
+    const n = fcDiffCount(d);
+    const editing = !!fcDraft;
+    const hasProj = fcMonths(d).some(m => !d.monthList.includes(m));
+    const warnBtn = n ? `<button class="rg-fc-pill${cfg.fcWarn ? ' on' : ''}" type="button" id="rg-fc-warn" aria-pressed="${cfg.fcWarn}">⚠ ${n} diferencia${n === 1 ? '' : 's'} con Jira · ${cfg.fcWarn ? 'Ocultar' : 'Mostrar'}</button>` : '';
+    const legend = (n && cfg.fcWarn) || hasProj ? `<div class="rg-fc-legend">
+        ${n && cfg.fcWarn ? '<span><i class="rg-fc-sw warn"></i>Editado, no coincide con Jira</span>' : ''}
+        ${hasProj ? '<span><i class="rg-fc-sw proj"></i>Mes proyectado (aún sin datos de Jira)</span>' : ''}</div>` : '';
+    const rolT = renderFcTable('Rol', names.Rol, d.byRoleMonth, d);
+    const consT = editing
+      ? `<div class="rg-chart-title rg-fc-sub">Horas por consultor</div>${renderFcTable('Consultor', names.Consultor, d.byConsMonth, d)}`
+      : renderConsToggle(d);
+    const bar = editing
+      ? `<div class="rg-fc-bar editing">
+          <span class="rg-fc-bar-t">✎ Editando forecast. Lo que escribas no cambia con Jira hasta que lo sincronices.</span>
+          <span class="rg-fc-bar-b">
+            <button class="rg-btn rg-btn-sm" type="button" id="rg-fc-syncall">↻ Sincronizar todo con Jira</button>
+            <button class="rg-btn rg-btn-sm" type="button" id="rg-fc-cancel">Cancelar</button>
+            <button class="rg-btn rg-btn-sm rg-fc-save" type="button" id="rg-fc-save">Guardar cambios</button>
+          </span></div>`
+      : `<div class="rg-fc-bar"><button class="rg-btn" type="button" id="rg-fc-edit">✎ Editar</button><span class="rg-muted rg-fc-hint">Modifica las horas de cualquier mes o agrega meses para proyectar</span></div>`;
+    return `<div class="rg-block-title rg-fc-title"><span>Forecast</span>${warnBtn}</div>
+      ${legend}${rolT}${consT}${bar}`;
   }
 
   function rowHTML(r, isTotal) {
@@ -414,27 +531,6 @@
       <td class="rg-c">${sinPres ? '—' : fmtPctEntero(r.usoProv)}</td>
       <td class="l rg-c">${estadoPill(r.estado)}</td>
     </tr>`;
-  }
-
-  function renderMonthTable(label, names, data, months) {
-    if (!names.length || !months.length) return '';
-    const colTot = {};
-    let grand = 0;
-    const body = names.map(n => {
-      let rowTot = 0;
-      const cells = months.map(m => {
-        const v = (data[n] || {})[m] || 0;
-        rowTot += v; colTot[m] = (colTot[m] || 0) + v;
-        return `<td class="${v ? '' : 'rg-muted'}">${v ? fmtH(v) : '·'}</td>`;
-      }).join('');
-      grand += rowTot;
-      return `<tr><td class="l">${esc(n)}</td>${cells}<td class="rg-strong">${fmtH(rowTot)}</td></tr>`;
-    }).join('');
-    return `<div class="rg-tbl-wrap"><table class="rg-tbl rg-tbl-month">
-      <thead><tr><th class="l">${label}</th>${months.map(m => `<th>${monthLabel(m)}</th>`).join('')}<th>Total</th></tr></thead>
-      <tbody>${body}</tbody>
-      <tfoot><tr><td class="l">Total</td>${months.map(m => `<td>${fmtH(colTot[m] || 0)}</td>`).join('')}<td>${fmtH(grand)}</td></tr></tfoot>
-    </table></div>`;
   }
 
   /* Gráfico de columnas agrupadas: meses × rol (SVG, con tooltip por barra) */
@@ -558,7 +654,45 @@
     on('#rg-corte', 'change', e => { corte = e.target.value || todayISO(); render(); });
     on('#rg-det-toggle', 'click', () => { showDet = !showDet; render(); });
     on('#rg-cons-toggle', 'click', () => { showCons = !showCons; render(); });
-    on('#rg-forecast', 'click', () => { view = view === 'forecast' ? 'reporte' : 'forecast'; render(); });
+    on('#rg-forecast', 'click', () => { view = view === 'forecast' ? 'reporte' : 'forecast'; fcDraft = null; render(); });
+    on('#rg-fc-warn', 'click', () => { cfg.fcWarn = !cfg.fcWarn; saveCfg(); render(); });
+    on('#rg-fc-edit', 'click', () => { fcDraft = JSON.parse(JSON.stringify(cfg.fc)); render(); });
+    on('#rg-fc-cancel', 'click', () => { fcDraft = null; render(); });
+    on('#rg-fc-save', 'click', () => { cfg.fc = normalizeFc(fcDraft); fcDraft = null; saveCfg(); render(); });
+    on('#rg-fc-syncall', 'click', () => {
+      // Quita los valores editados de los meses con datos de Jira; los meses proyectados se conservan.
+      ['Rol', 'Consultor'].forEach(k => Object.keys(fcDraft[k]).forEach(n => {
+        Object.keys(fcDraft[k][n]).forEach(m => { if (d.monthList.includes(m)) delete fcDraft[k][n][m]; });
+      }));
+      render();
+    });
+    on('[data-fc-sync]', 'click', e => {
+      const b = e.currentTarget, row = fcDraft[b.dataset.fcSync][b.dataset.fcName];
+      if (row) delete row[b.dataset.fcMonth];
+      render();
+    });
+    on('[data-fc-addmonth]', 'click', () => {
+      const ms = fcMonths(d);
+      const last = ms.length ? ms[ms.length - 1] : todayISO().slice(0, 7);
+      fcDraft.extra = [...new Set([...fcDraft.extra, nextMonth(last)])].sort();
+      render();
+    });
+    on('[data-fc-delmonth]', 'click', e => {
+      const m = e.currentTarget.dataset.fcDelmonth;
+      fcDraft.extra = fcDraft.extra.filter(x => x !== m);
+      ['Rol', 'Consultor'].forEach(k => Object.values(fcDraft[k]).forEach(row => { delete row[m]; }));
+      render();
+    });
+    on('.rg-fc-in', 'change', e => {
+      const el = e.target;
+      const txt = el.value.trim().replace(/\s/g, '').replace(',', '.');
+      const v = txt === '' ? 0 : parseFloat(txt);
+      if (!isFinite(v) || v < 0) { el.value = ''; return; }
+      const k = el.dataset.fcKind, n = el.dataset.fcName, m = el.dataset.fcMonth;
+      (fcDraft[k][n] = fcDraft[k][n] || {})[m] = Math.round(v * 100) / 100;
+      render();
+      root.querySelector(`.rg-fc-in[data-fc-kind="${k}"][data-fc-month="${m}"][data-fc-name="${CSS.escape(n)}"]`)?.closest('td')?.nextElementSibling?.querySelector('input')?.focus();
+    });
     on('#rg-toggle-cfg', 'click', () => { showConfig = !showConfig; render(); });
     on('[data-open-cfg]', 'click', () => { showConfig = true; render(); root.querySelector('.rg-cfg')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     on('[data-cfg]', 'change', e => {
