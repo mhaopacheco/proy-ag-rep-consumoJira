@@ -464,7 +464,7 @@
       names[k].forEach(n => months.forEach(m => { if (fcCell(k, n, m, data, d).diff) c++; })));
     return c;
   }
-  function renderFcTable(kind, names, data, d) {
+  function renderFcEditTable(kind, names, data, d) {
     const months = fcMonths(d);
     if (!names.length || !months.length) return '';
     const editing = !!fcDraft, warn = cfg.fcWarn;
@@ -500,6 +500,48 @@
       <tfoot><tr><td class="l">Total</td>${months.map(m => `<td class="${d.monthList.includes(m) ? '' : 'rg-fc-proj'}">${fmtH(colTot[m] || 0)}</td>`).join('')}${editing ? '<td></td>' : ''}<td>${fmtH(grand)}</td></tr></tfoot>
     </table></div>`;
   }
+  // Vista del forecast: por cada mes dos columnas, lo proyectado (valor editado) y lo que trae Jira,
+  // para comprobar después si se cumplió la proyección. En edición se usa la tabla editable.
+  function renderFcTable(kind, names, data, d) {
+    if (fcDraft) return renderFcEditTable(kind, names, data, d);
+    const months = fcMonths(d);
+    if (!names.length || !months.length) return '';
+    const warn = cfg.fcWarn;
+    const tp = {}, tj = {};
+    let gp = 0, gj = 0;
+    const num = v => v === null ? '<span class="rg-muted">—</span>' : v ? fmtH(v) : '<span class="rg-muted">·</span>';
+    const body = names.map(n => {
+      let rp = 0, rj = 0, anyP = false;
+      const cells = months.map(m => {
+        const c = fcCell(kind, n, m, data, d);
+        const plan = c.edited ? c.v : null;
+        const jira = c.proj ? null : c.jira;
+        if (plan !== null) { anyP = true; rp += plan; tp[m] = (tp[m] || 0) + plan; }
+        if (jira !== null) { rj += jira; tj[m] = (tj[m] || 0) + jira; }
+        const over = plan !== null && jira !== null && jira > plan + 0.004;
+        const pcls = ['rg-fc-cp', c.proj ? 'rg-fc-proj' : '', c.diff && warn ? 'rg-fc-warn' : ''].filter(Boolean).join(' ');
+        const tip = c.diff ? ` title="Proyectado: ${fmtH(plan)} h · Jira: ${fmtH(jira)} h"` : '';
+        return `<td class="${pcls}"${tip}>${num(plan)}</td><td class="rg-fc-cj${c.proj ? ' rg-fc-proj' : ''}${over && warn ? ' rg-fc-over' : ''}">${num(jira)}</td>`;
+      }).join('');
+      gp += rp; gj += rj;
+      return `<tr><td class="l">${esc(n)}</td>${cells}<td class="rg-fc-cp rg-strong">${anyP ? fmtH(rp) : '<span class="rg-muted">—</span>'}</td><td class="rg-fc-cj rg-strong">${fmtH(rj)}</td></tr>`;
+    }).join('');
+    const top = months.map(m => {
+      const proj = !d.monthList.includes(m);
+      return `<th colspan="2" class="rg-fc-mh${proj ? ' rg-fc-proj' : ''}">${monthLabel(m)}${proj ? '<span class="rg-fc-projlbl">Proyectado</span>' : ''}</th>`;
+    }).join('');
+    const sub = '<th class="rg-fc-cp">Proy.</th><th class="rg-fc-cj">Jira</th>';
+    const foot = months.map(m => {
+      const proj = !d.monthList.includes(m);
+      return `<td class="rg-fc-cp${proj ? ' rg-fc-proj' : ''}">${tp[m] === undefined ? '—' : fmtH(tp[m])}</td><td class="rg-fc-cj${proj ? ' rg-fc-proj' : ''}">${proj ? '—' : fmtH(tj[m] || 0)}</td>`;
+    }).join('');
+    return `<div class="rg-tbl-wrap"><table class="rg-tbl rg-fc-cmp">
+      <thead><tr class="rg-fc-grp"><th></th>${top}<th colspan="2" class="rg-fc-mh">Total</th></tr>
+        <tr><th class="l">${kind}</th>${months.map(() => sub).join('')}${sub}</tr></thead>
+      <tbody>${body}</tbody>
+      <tfoot><tr><td class="l">Total</td>${foot}<td class="rg-fc-cp">${Object.keys(tp).length ? fmtH(gp) : '—'}</td><td class="rg-fc-cj">${fmtH(gj)}</td></tr></tfoot>
+    </table></div>`;
+  }
   function renderFcTables(d) {
     const names = fcNames(d);
     const n = fcDiffCount(d);
@@ -507,7 +549,8 @@
     const hasProj = fcMonths(d).some(m => !d.monthList.includes(m));
     const warnBtn = n ? `<button class="rg-fc-pill${cfg.fcWarn ? ' on' : ''}" type="button" id="rg-fc-warn" aria-pressed="${cfg.fcWarn}">⚠ ${n} diferencia${n === 1 ? '' : 's'} con Jira · ${cfg.fcWarn ? 'Ocultar' : 'Mostrar'}</button>` : '';
     const legend = (n && cfg.fcWarn) || hasProj ? `<div class="rg-fc-legend">
-        ${n && cfg.fcWarn ? '<span><i class="rg-fc-sw warn"></i>Editado, no coincide con Jira</span>' : ''}
+        ${n && cfg.fcWarn ? '<span><i class="rg-fc-sw warn"></i>Proyectado que no coincide con Jira</span>' : ''}
+        ${n && cfg.fcWarn && !editing ? '<span><i class="rg-fc-sw over"></i>Jira por encima de lo proyectado</span>' : ''}
         ${hasProj ? '<span><i class="rg-fc-sw proj"></i>Mes proyectado (aún sin datos de Jira)</span>' : ''}</div>` : '';
     const rolT = renderFcTable('Rol', names.Rol, d.byRoleMonth, d);
     const consT = editing
