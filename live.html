@@ -254,6 +254,16 @@ body.rg-lock{overflow:hidden}
 .rg-fc-delm:hover{color:#C42B1C}
 .rg-fc-add{border:1px dashed var(--ac);background:var(--sf);color:var(--ac);font-family:inherit;font-weight:700;font-size:11px;border-radius:6px;padding:5px 8px;cursor:pointer;white-space:nowrap;text-transform:none;letter-spacing:0}
 .rg-fc-sub{margin-top:14px}
+.rg-fc-cmp th,.rg-fc-cmp td{min-width:46px;padding:6px 6px}
+.rg-fc-cmp tr.rg-fc-grp th{text-align:center;color:var(--t1);border-bottom:none}
+.rg-fc-cmp th.rg-fc-cp,.rg-fc-cmp th.rg-fc-cj{font-size:9px}
+.rg-fc-cmp .rg-fc-cp{background:rgba(2,120,210,.06);color:var(--t2)}
+.rg-fc-cmp .rg-fc-cj{border-right:2px solid var(--sf2)}
+.rg-fc-cmp td.rg-fc-over{color:#C42B1C;font-weight:700}
+.rg-fc-sw.over{background:none;border:none;width:auto;height:auto;color:#C42B1C;font-style:normal;font-weight:800}
+.rg-fc-sw.over::before{content:'12'}
+:root[data-theme=dark] .rg-fc-cmp td.rg-fc-over,:root[data-theme=dark] .rg-fc-sw.over{color:#F57B72}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .rg-fc-cmp td.rg-fc-over,:root:not([data-theme=light]) .rg-fc-sw.over{color:#F57B72}}
 .rg-cons-warn{background:#FFF1C2;color:#7A5600;border:1px solid #E0B12E;border-radius:999px;padding:1px 9px;font-size:10.5px;font-weight:700}
 :root[data-theme=dark] .rg-cons-warn{background:#3A2E07;color:#F2C94C;border-color:#8A6A10}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .rg-cons-warn{background:#3A2E07;color:#F2C94C;border-color:#8A6A10}}
