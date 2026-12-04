@@ -710,8 +710,9 @@
     on('#rg-fc-warn', 'click', () => { cfg.fcWarn = !cfg.fcWarn; saveCfg(); render(); });
     on('#rg-fc-edit', 'click', () => { fcDraft = JSON.parse(JSON.stringify(cfg.fc)); render(); });
     on('#rg-fc-cancel', 'click', () => { fcDraft = null; render(); });
-    on('#rg-fc-save', 'click', () => { cfg.fc = normalizeFc(fcDraft); fcDraft = null; saveCfg(); render(); });
+    on('#rg-fc-save', 'click', () => { commitFcInput(); cfg.fc = normalizeFc(fcDraft); fcDraft = null; saveCfg(); render(); });
     on('#rg-fc-syncall', 'click', () => {
+      commitFcInput();
       // Quita los valores editados de los meses con datos de Jira; los meses proyectados se conservan.
       ['Rol', 'Consultor'].forEach(k => Object.keys(fcDraft[k]).forEach(n => {
         Object.keys(fcDraft[k][n]).forEach(m => { if (d.monthList.includes(m)) delete fcDraft[k][n][m]; });
@@ -719,32 +720,50 @@
       render();
     });
     on('[data-fc-sync]', 'click', e => {
+      commitFcInput();
       const b = e.currentTarget, row = fcDraft[b.dataset.fcSync][b.dataset.fcName];
       if (row) delete row[b.dataset.fcMonth];
       render();
     });
     on('[data-fc-addmonth]', 'click', () => {
+      commitFcInput();
       const ms = fcMonths(d);
       const last = ms.length ? ms[ms.length - 1] : todayISO().slice(0, 7);
       fcDraft.extra = [...new Set([...fcDraft.extra, nextMonth(last)])].sort();
       render();
     });
     on('[data-fc-delmonth]', 'click', e => {
+      commitFcInput();
       const m = e.currentTarget.dataset.fcDelmonth;
       fcDraft.extra = fcDraft.extra.filter(x => x !== m);
       ['Rol', 'Consultor'].forEach(k => Object.values(fcDraft[k]).forEach(row => { delete row[m]; }));
       render();
     });
-    on('.rg-fc-in', 'change', e => {
-      const el = e.target;
+    // Pasa al borrador el valor escrito en un campo del forecast. Devuelve false si no es un número válido.
+    const readFcInput = el => {
+      if (!fcDraft) return false; // la edición ya se cerró (guardar/cancelar)
       const txt = el.value.trim().replace(/\s/g, '').replace(',', '.');
       const v = txt === '' ? 0 : parseFloat(txt);
-      if (!isFinite(v) || v < 0) { el.value = ''; return; }
+      if (!isFinite(v) || v < 0) { el.value = ''; return false; }
       const k = el.dataset.fcKind, n = el.dataset.fcName, m = el.dataset.fcMonth;
       (fcDraft[k][n] = fcDraft[k][n] || {})[m] = Math.round(v * 100) / 100;
+      return true;
+    };
+    on('.rg-fc-in', 'change', e => {
+      const el = e.target;
+      if (!readFcInput(el)) return;
+      const k = el.dataset.fcKind, n = el.dataset.fcName, m = el.dataset.fcMonth;
       render();
       root.querySelector(`.rg-fc-in[data-fc-kind="${k}"][data-fc-month="${m}"][data-fc-name="${CSS.escape(n)}"]`)?.closest('td')?.nextElementSibling?.querySelector('input')?.focus();
     });
+    // Los botones de la edición no quitan el foco del campo al presionarlos: si lo quitaran, el campo
+    // dispararía 'change' y redibujaría la tabla antes del clic, y el clic se perdería (había que darle dos veces).
+    // El valor que se esté escribiendo se toma antes de ejecutar cada botón.
+    on('#rg-fc-save, #rg-fc-cancel, #rg-fc-syncall, [data-fc-sync], [data-fc-addmonth], [data-fc-delmonth]', 'mousedown', e => e.preventDefault());
+    const commitFcInput = () => {
+      const el = document.activeElement;
+      if (el && el.classList && el.classList.contains('rg-fc-in') && root.contains(el)) readFcInput(el);
+    };
     on('#rg-toggle-cfg', 'click', () => { showConfig = !showConfig; render(); });
     on('[data-open-cfg]', 'click', () => { showConfig = true; render(); root.querySelector('.rg-cfg')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     on('[data-cfg]', 'change', e => {
