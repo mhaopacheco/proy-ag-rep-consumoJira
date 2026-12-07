@@ -388,8 +388,24 @@ body.rg-lock{overflow:hidden}
 .rg-x{background:none;border:1px solid var(--bd);border-radius:5px;color:var(--t3);cursor:pointer;padding:2px 7px;font-family:inherit}
 .rg-x:hover{color:#C42B1C;border-color:#C42B1C}
 .rg-asign{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto}
-.rg-asign-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:var(--t1)}
-.rg-asign-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rg-cst{display:inline-block;padding:1px 8px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap}
+.rg-cst.act{background:#DDF5EB;color:#11703F}
+.rg-cst.ret{background:#E9EEF3;color:#5A6B7C}
+:root[data-theme=dark] .rg-cst.act{background:#0F3322;color:#5FD39A}
+:root[data-theme=dark] .rg-cst.ret{background:#1E3148;color:#9AAAC0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .rg-cst.act{background:#0F3322;color:#5FD39A}:root:not([data-theme=light]) .rg-cst.ret{background:#1E3148;color:#9AAAC0}}
+.rg-tbl th.rg-fc-st,.rg-tbl td.rg-fc-st{text-align:left;padding-left:4px}
+.rg-asign-tbl{width:100%}
+.rg-asign-tbl td,.rg-asign-tbl th{font-size:12px}
+.rg-asign-tbl tr.ret td.l:first-child{color:var(--t3);text-decoration:line-through}
+.rg-asign-tbl .f-select{width:100%;max-width:none;min-width:0}
+.rg-sw{position:relative;display:inline-block;width:30px;height:17px;vertical-align:middle;cursor:pointer}
+.rg-sw input{opacity:0;width:0;height:0;position:absolute}
+.rg-sw i{position:absolute;inset:0;background:var(--bd);border-radius:999px;transition:.15s}
+.rg-sw i::after{content:'';position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:.15s}
+.rg-sw input:checked+i{background:#1E9E5A}
+.rg-sw input:checked+i::after{left:15px}
+.rg-sw-l{display:inline-block;width:52px;margin-left:6px;font-size:10px;color:var(--t2);text-align:left}
 .rg-cfg-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--bd)}
 .rg-cfg-btns{display:flex;gap:8px}
 </style>
