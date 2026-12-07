@@ -117,6 +117,8 @@
       provPct,
       roles,
       asign: c.asign && typeof c.asign === 'object' ? { ...c.asign } : {},
+      // Estado de cada consultor: sólo se guardan los retirados; el resto está activo.
+      retirados: Array.isArray(c.retirados) ? [...new Set(c.retirados.filter(x => typeof x === 'string'))] : [],
       fc: normalizeFc(c.fc),
       fcWarn: c.fcWarn !== false,
     };
@@ -147,6 +149,14 @@
   function clampPct(v) { return Math.min(99, Math.max(0, Number(v) || 0)); }
   // Fórmula del Excel: provisión = % de las horas totales, de modo que
   // horas totales = presupuesto / (1 − %). Ej.: 108 h al 25% → 144 h totales y 36 h de provisión.
+  function esRetirado(c) { return cfg.retirados.includes(c); }
+  function setRetirado(c, ret) {
+    cfg.retirados = cfg.retirados.filter(x => x !== c);
+    if (ret) cfg.retirados.push(c);
+  }
+  function estadoTag(c) {
+    return esRetirado(c) ? '<span class="rg-cst ret">Retirado</span>' : '<span class="rg-cst act">Activo</span>';
+  }
   function totalDe(presupuesto) {
     const p = (cfg.provPct || 0) / 100;
     return (Number(presupuesto) || 0) / (1 - p);
@@ -486,7 +496,8 @@
         return `<td class="${cls}"${tip}>${c.v ? fmtH(c.v) : '·'}${showW ? `<small class="rg-fc-jira">Jira ${fmtH(c.jira)}</small>` : ''}</td>`;
       }).join('');
       grand += rowTot;
-      return `<tr><td class="l">${esc(n)}</td>${cells}${editing ? '<td></td>' : ''}<td class="rg-strong">${fmtH(rowTot)}</td></tr>`;
+      const st = kind === 'Consultor' ? `<td class="rg-fc-st">${estadoTag(n)}</td>` : '';
+      return `<tr><td class="l">${esc(n)}</td>${st}${cells}${editing ? '<td></td>' : ''}<td class="rg-strong">${fmtH(rowTot)}</td></tr>`;
     }).join('');
     const head = months.map(m => {
       const proj = !d.monthList.includes(m);
@@ -495,9 +506,9 @@
       return `<th class="${proj ? 'rg-fc-proj' : ''}">${monthLabel(m)}${del}${proj ? '<span class="rg-fc-projlbl">Proyectado</span>' : ''}</th>`;
     }).join('');
     return `<div class="rg-tbl-wrap"><table class="rg-tbl rg-tbl-month${editing ? ' rg-fc-editing' : ''}">
-      <thead><tr><th class="l">${kind}</th>${head}${editing ? '<th><button class="rg-fc-add" type="button" data-fc-addmonth>+ Agregar mes</button></th>' : ''}<th>Total</th></tr></thead>
+      <thead><tr><th class="l">${kind}</th>${kind === 'Consultor' ? '<th class="rg-fc-st">Estado</th>' : ''}${head}${editing ? '<th><button class="rg-fc-add" type="button" data-fc-addmonth>+ Agregar mes</button></th>' : ''}<th>Total</th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><td class="l">Total</td>${months.map(m => `<td class="${d.monthList.includes(m) ? '' : 'rg-fc-proj'}">${fmtH(colTot[m] || 0)}</td>`).join('')}${editing ? '<td></td>' : ''}<td>${fmtH(grand)}</td></tr></tfoot>
+      <tfoot><tr><td class="l">Total</td>${kind === 'Consultor' ? '<td></td>' : ''}${months.map(m => `<td class="${d.monthList.includes(m) ? '' : 'rg-fc-proj'}">${fmtH(colTot[m] || 0)}</td>`).join('')}${editing ? '<td></td>' : ''}<td>${fmtH(grand)}</td></tr></tfoot>
     </table></div>`;
   }
   // Vista del forecast: por cada mes dos columnas, lo proyectado (valor editado) y lo que trae Jira,
@@ -680,13 +691,10 @@
           <button class="rg-btn rg-btn-sm" id="rg-add-role">+ Agregar rol</button>
         </div>
         <div class="rg-cfg-col">
-          <div class="rg-cfg-title">Rol de cada consultor</div>
-          <div class="rg-hint">Jira no guarda el rol. Asígnalo una vez por proyecto.</div>
+          <div class="rg-cfg-title">Rol y estado de cada consultor</div>
+          <div class="rg-hint">Jira no guarda el rol ni si el consultor sigue en el proyecto. Asígnalos una vez por proyecto.</div>
           <div class="rg-asign">
-            ${d.allConsultants.length ? d.allConsultants.map(c => `<label class="rg-asign-row">
-              <span>${esc(c)}</span>
-              <select class="f-select" data-asign="${esc(c)}">${roleOpts(cfg.asign[c])}</select>
-            </label>`).join('') : '<div class="rg-muted">No hay consultores con horas en este proyecto.</div>'}
+            ${d.allConsultants.length ? renderAsign(d, roleOpts) : '<div class="rg-muted">No hay consultores con horas en este proyecto.</div>'}
           </div>
         </div>
       </div>
@@ -698,6 +706,18 @@
         </span>
       </div>
     </div>`;
+  }
+
+  // Tabla de consultores: rol y un interruptor Activo/Retirado (sólo informativo, no cambia cálculos)
+  function renderAsign(d, roleOpts) {
+    return `<table class="rg-tbl rg-tbl-cfg rg-asign-tbl">
+        <thead><tr><th class="l">Consultor</th><th class="l">Rol</th><th>Activo</th></tr></thead>
+        <tbody>${d.allConsultants.map(c => `<tr class="${esRetirado(c) ? 'ret' : ''}">
+          <td class="l">${esc(c)}</td>
+          <td class="l"><select class="f-select" data-asign="${esc(c)}" aria-label="Rol de ${esc(c)}">${roleOpts(cfg.asign[c])}</select></td>
+          <td><label class="rg-sw" title="${esRetirado(c) ? 'Retirado' : 'Activo'}"><input type="checkbox" data-estado-chk="${esc(c)}" aria-label="${esc(c)} activo"${esRetirado(c) ? '' : ' checked'}><i></i></label>
+            <small class="rg-sw-l">${esRetirado(c) ? 'Retirado' : 'Activo'}</small></td>
+        </tr>`).join('')}</tbody></table>`;
   }
 
   /* ── EVENTOS ─────────────────────────────────────────── */
@@ -802,6 +822,7 @@
       if (e.target.value) cfg.asign[c] = e.target.value; else delete cfg.asign[c];
       saveCfg(); render();
     });
+    on('[data-estado-chk]', 'change', e => { setRetirado(e.target.dataset.estadoChk, !e.target.checked); saveCfg(); render(); });
     on('#rg-export', 'click', () => {
       const blob = new Blob([JSON.stringify({ project: cfgProject, ...cfg }, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
