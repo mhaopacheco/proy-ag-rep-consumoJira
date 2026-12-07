@@ -428,7 +428,7 @@
     </div>`;
   }
   function renderForecast(d) {
-    return `<div class="rg-block-title">Horas restantes por rol</div>
+    return `<div class="rg-block-title">Horas disponibles por rol</div>
       <div class="rg-fc-grid">${d.rows.map(r => forecastCard(r)).join('')}${forecastCard(d.totalRow, true)}</div>
       <div class="rg-block-title">Forecast</div>
       ${renderFcTables(d)}`;
