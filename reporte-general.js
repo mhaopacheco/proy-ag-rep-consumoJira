@@ -99,15 +99,14 @@
   function normalizeCfg(c, firstDate) {
     c = c && typeof c === 'object' ? c : {};
     const provPct = c.provPct === undefined || c.provPct === null || c.provPct === '' ? 25 : clampPct(c.provPct);
-    // Cada rol guarda sus horas de presupuesto. Las configuraciones anteriores
-    // guardaban las horas totales (`horas`): se convierten a presupuesto con la
-    // misma fórmula del Excel (presupuesto = totales − provisión).
+    // Cada rol guarda sus horas de presupuesto (el 100%, provisión incluida).
+    // Las configuraciones anteriores guardaban ese mismo total como `horas`.
     const roles = Array.isArray(c.roles) && c.roles.length
       ? c.roles.filter(r => r && r.name).map(r => ({
           name: String(r.name),
           presupuesto: r.presupuesto !== undefined && r.presupuesto !== null
             ? Number(r.presupuesto) || 0
-            : Math.round((Number(r.horas) || 0) * (1 - provPct / 100) * 100) / 100,
+            : Number(r.horas) || 0,
         }))
       : DEFAULT_ROLES.map(r => ({ ...r }));
     return {
@@ -145,10 +144,10 @@
       extra: Array.isArray(f.extra) ? [...new Set(f.extra.filter(m => /^\d{4}-\d{2}$/.test(m)))].sort() : [],
     };
   }
-  // La provisión es un % de las horas totales, así que no puede llegar a 100%.
-  function clampPct(v) { return Math.min(99, Math.max(0, Number(v) || 0)); }
-  // Fórmula del Excel: provisión = % de las horas totales, de modo que
-  // horas totales = presupuesto / (1 − %). Ej.: 108 h al 25% → 144 h totales y 36 h de provisión.
+  // La provisión es un % del presupuesto: va de 0 a 100.
+  function clampPct(v) { return Math.min(100, Math.max(0, Number(v) || 0)); }
+  // El presupuesto es el 100%: provisión = presupuesto × %, y
+  // horas sin provisión = presupuesto − provisión. Ej.: 56 h al 30% → 16,8 h de provisión y 39,2 h sin provisión.
   function esRetirado(c) { return cfg.retirados.includes(c); }
   function setRetirado(c, ret) {
     cfg.retirados = cfg.retirados.filter(x => x !== c);
@@ -157,9 +156,8 @@
   function estadoTag(c) {
     return esRetirado(c) ? '<span class="rg-cst ret">Retirado</span>' : '<span class="rg-cst act">Activo</span>';
   }
-  function totalDe(presupuesto) {
-    const p = (cfg.provPct || 0) / 100;
-    return (Number(presupuesto) || 0) / (1 - p);
+  function provDe(presupuesto) {
+    return (Number(presupuesto) || 0) * (cfg.provPct || 0) / 100;
   }
   function saveCfg() {
     if (!cfgProject || !cfg) return;
@@ -173,6 +171,7 @@
     if (usoProv >= 0.5) return 'EN RIESGO';
     return 'CONTROLADO';
   }
+  // total = horas presupuesto (100%); base = horas sin provisión.
   function rowCalc(name, total, consumo) {
     const p = (cfg.provPct || 0) / 100;
     const prov = total * p;
@@ -223,7 +222,7 @@
       }
     }
 
-    const rows = cfg.roles.map(r => rowCalc(r.name, totalDe(r.presupuesto), byRole[r.name] || 0));
+    const rows = cfg.roles.map(r => rowCalc(r.name, Number(r.presupuesto) || 0, byRole[r.name] || 0));
     const sinRol = byRole[NO_ROLE] || 0;
     const tot = rows.reduce((a, r) => ({ total: a.total + r.total, consumo: a.consumo + r.consumo }), { total: 0, consumo: 0 });
     const totalRow = rowCalc('Total', tot.total, tot.consumo + sinRol);
@@ -354,26 +353,26 @@
   }
 
 
-  /* Barras de ejecución por rol: la pista son las horas totales, el relleno el
-     consumo real y la marca las horas de presupuesto base. El relleno es verde
-     mientras no supere las horas totales y rojo cuando las supera; en ese caso la
-     barra se alarga y una línea punteada marca dónde terminaban las horas totales. */
+  /* Barras de ejecución por rol: la pista son las horas presupuesto (100%), el relleno el
+     consumo real y la marca delgada las horas sin provisión. El relleno es verde
+     mientras no supere las horas presupuesto y rojo cuando las supera; en ese caso la
+     barra se alarga y una línea punteada marca dónde terminaban las horas presupuesto. */
   function barHTML(r) {
     if (r.total <= 0) return '<div class="rgb-bar"><div class="rgb-none">Sin presupuesto configurado</div></div>';
     const sc = Math.max(r.total, r.consumo);
     const over = r.consumo > r.total;
     const pT = r.total / sc * 100, pB = r.base / sc * 100;
-    // Marca grande = horas totales; marca delgada = horas presupuesto. Cada una con su etiqueta debajo:
-    // la de presupuesto termina en su marca y la de totales empieza en la suya (o termina, si está al final),
+    // Marca grande = horas presupuesto; marca delgada = horas sin provisión. Cada una con su etiqueta debajo:
+    // la de provisión termina en su marca y la de presupuesto empieza en la suya (o termina, si está al final),
     // así no se montan aunque las marcas queden cerca.
     const totAlign = pT > 85 ? 'end' : 'start';
-    return `<div class="rgb-bar" title="Consumo real ${fmtH(r.consumo)} h de ${fmtH(r.total)} h totales · presupuesto ${fmtH(r.base)} h">
+    return `<div class="rgb-bar" title="Consumo real ${fmtH(r.consumo)} h de ${fmtH(r.total)} h presupuesto · ${fmtH(r.base)} h sin provisión">
       <div class="rgb-track" style="width:${pT}%"></div>
       <div class="rgb-fill ${over ? 'over' : 'ok'}" style="width:${r.consumo / sc * 100}%"></div>
       <div class="rgb-limit" style="left:${pB}%"></div>
       <div class="rgb-mark" style="left:${pT}%"></div>
-      <div class="rgb-lbl end" style="left:${pB}%">Horas presupuesto</div>
-      <div class="rgb-lbl tot ${totAlign}" style="left:${pT}%">Horas totales</div>
+      <div class="rgb-lbl end" style="left:${pB}%">Provisión · ${fmtH(r.base)} h</div>
+      <div class="rgb-lbl tot ${totAlign}" style="left:${pT}%">Horas presupuesto</div>
     </div>`;
   }
   function renderBars(d) {
@@ -383,17 +382,17 @@
         <div class="rgb-name">${esc(r.name)}</div>
         ${barHTML(r)}
         <div class="rgb-num"><span><span class="rgb-cons${over ? ' rg-neg' : ''}">${fmtH(r.consumo)}</span> / <b class="rgb-tot">${r.total > 0 ? fmtH(r.total) + ' h' : '—'}</b></span>
-          <small>${r.total > 0 ? fmtPct(r.consumo / r.total) + ' de las horas totales' : 'Sin horas totales'}</small></div>
+          <small>${r.total > 0 ? fmtPct(r.consumo / r.total) + ' de las horas presupuesto' : 'Sin horas presupuesto'}</small></div>
         <div class="rgb-st">${estadoPill(r.estado)}</div>
       </div>`;
     };
     const sinRol = d.sinRol > 0 ? line({ name: NO_ROLE, total: 0, base: 0, consumo: d.sinRol, estado: null }, 'rg-norole') : '';
     return `<div class="rgb-legend">
-        <span><i class="rgb-sw ok"></i>Consumo real (dentro de horas totales)</span>
-        <span><i class="rgb-sw over"></i>Consumo real (supera horas totales)</span>
-        <span><i class="rgb-sw tr"></i>Horas totales</span>
-        <span><i class="rgb-sw mk"></i>Marca de horas totales</span>
-        <span><i class="rgb-sw lim"></i>Marca de horas presupuesto</span>
+        <span><i class="rgb-sw ok"></i>Consumo real (dentro de horas presupuesto)</span>
+        <span><i class="rgb-sw over"></i>Consumo real (supera horas presupuesto)</span>
+        <span><i class="rgb-sw tr"></i>Horas presupuesto</span>
+        <span><i class="rgb-sw mk"></i>Marca de horas presupuesto</span>
+        <span><i class="rgb-sw lim"></i>Marca de provisión (horas sin provisión)</span>
       </div>
       <div class="rgb-list">${d.rows.map(r => line(r)).join('')}${sinRol}${line(d.totalRow, 'tot')}</div>`;
   }
@@ -405,13 +404,13 @@
             <tr class="rg-grp">
               <th></th>
               <th colspan="3" class="rg-p rg-s">Planificación presupuestal</th>
-              <th colspan="3" class="rg-e rg-s">Ejecución presupuesto base</th>
+              <th colspan="3" class="rg-e rg-s">Ejecución horas sin provisión</th>
               <th colspan="4" class="rg-c rg-s">Control de provisión</th>
             </tr>
             <tr class="rg-sub">
               <th class="l">Rol</th>
-              <th class="rg-p rg-s">Horas presupuesto</th><th class="rg-p">Horas provisión ${fmtH(cfg.provPct)}%</th><th class="rg-p">Horas totales</th>
-              <th class="rg-e rg-s">Horas consumo real</th><th class="rg-e">Horas saldo base</th><th class="rg-e">% Ejecución</th>
+              <th class="rg-p rg-s">Horas presupuesto</th><th class="rg-p">Horas provisión ${fmtH(cfg.provPct)}%</th><th class="rg-p">Horas sin provisión</th>
+              <th class="rg-e rg-s">Horas consumo real</th><th class="rg-e">Horas saldo sin provisión</th><th class="rg-e">% Ejecución</th>
               <th class="rg-c rg-s">Provisión utilizada</th><th class="rg-c">Provisión restante</th><th class="rg-c">% Uso provisión</th><th class="l rg-c">Estado</th>
             </tr>
           </thead>
@@ -428,8 +427,8 @@
   /* ── FORECAST: horas que le quedan a cada rol + tablas mensuales ── */
   function forecastCard(r, tot) {
     if (r.total <= 0) return `<div class="rg-fc-card"><div class="rg-fc-role">${esc(r.name)}</div><div class="rg-muted">Sin presupuesto configurado</div></div>`;
-    const pres = r.base - r.consumo; // horas para agotar el presupuesto base (negativo = excedido)
-    // Abajo: horas de provisión del rol y, si ya se superaron las horas totales, cuánto se excedieron.
+    const pres = r.base - r.consumo; // horas para agotar las horas sin provisión (negativo = excedido)
+    // Abajo: horas de provisión del rol y, si ya se superaron las horas presupuesto, cuánto se excedieron.
     const exceso = r.consumo - r.total;
     return `<div class="rg-fc-card${tot ? ' tot' : ''}${pres < 0 ? ' neg' : ''}">
       <div class="rg-fc-role"><span>${esc(r.name)}</span>${pres < 0 ? '<span class="rg-fc-tag">Excedido</span>' : ''}</div>
@@ -585,7 +584,7 @@
     const neg = v => (!sinPres && v < 0 ? ' rg-neg' : '');
     return `<tr${isTotal ? ' class="rg-total"' : ''}>
       <td class="l">${esc(r.name)}</td>
-      <td class="rg-p rg-s">${fmtH(r.base)}</td><td class="rg-p">${fmtH(r.prov)}</td><td class="rg-p">${fmtH(r.total)}</td>
+      <td class="rg-p rg-s">${fmtH(r.total)}</td><td class="rg-p">${fmtH(r.prov)}</td><td class="rg-p">${fmtH(r.base)}</td>
       <td class="rg-e rg-s rg-strong">${fmtH(r.consumo)}</td>
       <td class="rg-e${neg(r.saldo)}">${sinPres ? '—' : fmtH(r.saldo)}</td>
       <td class="rg-e">${fmtPctEntero(r.ejec)}</td>
@@ -671,20 +670,20 @@
               <input type="number" min="0" step="0.5" class="f-input" data-cfg="semanas" value="${cfg.semanas || ''}">
             </label>
             <label class="rg-field">Provisión (%)
-              <input type="number" min="0" max="99" step="1" class="f-input" data-cfg="provPct" value="${cfg.provPct}">
+              <input type="number" min="0" max="100" step="1" class="f-input" data-cfg="provPct" value="${cfg.provPct}">
             </label>
           </div>
 
           <div class="rg-cfg-title">Roles y presupuesto</div>
-          <div class="rg-hint">Escribe las horas de presupuesto de cada rol. La provisión y las horas totales se calculan solas: la provisión es el ${fmtH(cfg.provPct)}% de las horas totales, como en la hoja de presupuesto del Excel.</div>
+          <div class="rg-hint">Escribe las horas de presupuesto de cada rol: es el 100% e incluye la provisión. La provisión y las horas sin provisión se calculan solas: la provisión es el ${fmtH(cfg.provPct)}% del presupuesto y las horas sin provisión son el resto.</div>
           <table class="rg-tbl rg-tbl-cfg">
-            <thead><tr><th class="l">Rol</th><th>Presupuesto</th><th>Provisión</th><th>Horas totales</th><th></th></tr></thead>
+            <thead><tr><th class="l">Rol</th><th>Presupuesto</th><th>Provisión</th><th>Horas sin provisión</th><th></th></tr></thead>
             <tbody>
               ${cfg.roles.map((r, i) => `<tr>
                 <td class="l"><input type="text" class="f-input rg-w" data-role-name="${i}" value="${esc(r.name)}"></td>
                 <td><input type="number" min="0" step="any" class="f-input rg-num" data-role-pres="${i}" value="${r.presupuesto || ''}"></td>
-                <td>${fmtH(totalDe(r.presupuesto) - (r.presupuesto || 0))}</td>
-                <td class="rg-strong">${fmtH(totalDe(r.presupuesto))}</td>
+                <td>${fmtH(provDe(r.presupuesto))}</td>
+                <td class="rg-strong">${fmtH((Number(r.presupuesto) || 0) - provDe(r.presupuesto))}</td>
                 <td><button class="rg-x" data-role-del="${i}" title="Quitar rol">✕</button></td></tr>`).join('')}
             </tbody>
           </table>
