@@ -122,8 +122,10 @@
       fcWarn: c.fcWarn !== false,
     };
   }
-  // Forecast editado: valores escritos a mano por tabla (Rol / Consultor), nombre y mes,
-  // y meses agregados para proyectar. Un valor editado no cambia con Jira hasta sincronizarlo.
+  // Forecast editado: valores escritos a mano por consultor y mes, y meses agregados para proyectar.
+  // Un valor editado no cambia con Jira hasta sincronizarlo. El forecast por rol no se guarda:
+  // se calcula sumando a los consultores de cada rol (las proyecciones por rol de versiones
+  // anteriores se descartan al cargar).
   function normalizeFc(f) {
     f = f && typeof f === 'object' ? f : {};
     const tbl = t => {
@@ -139,7 +141,6 @@
       return out;
     };
     return {
-      Rol: tbl(f.Rol),
       Consultor: tbl(f.Consultor),
       extra: Array.isArray(f.extra) ? [...new Set(f.extra.filter(m => /^\d{4}-\d{2}$/.test(m)))].sort() : [],
     };
@@ -342,7 +343,7 @@
   function renderConsToggle(d) {
     const tbl = renderFcTable('Consultor', d.consultants, d.byConsMonth, d);
     if (!tbl) return '';
-    const consDiffs = fcDiffCount(d, 'Consultor');
+    const consDiffs = fcDiffCount(d);
     return `<button class="rg-cons-btn" type="button" id="rg-cons-toggle" aria-expanded="${showCons}" aria-controls="rg-cons-body">
         <span class="rg-cons-chev" aria-hidden="true">▸</span>
         <span>${showCons ? 'Ocultar horas por consultor' : 'Horas por consultor'}</span>
@@ -454,11 +455,29 @@
     return [...new Set([...d.monthList, ...fcData().extra])].sort();
   }
   function fcCell(kind, n, m, data, d) {
+    if (kind === 'Rol') return fcRoleCell(n, m, d);
     const jira = (data[n] || {})[m] || 0;
-    const o = ((fcData()[kind] || {})[n] || {})[m];
-    const edited = o !== undefined;
     const proj = !d.monthList.includes(m); // mes agregado a mano, sin datos de Jira todavía
-    return { v: edited ? o : jira, jira, edited, proj, diff: edited && !proj && Math.abs(o - jira) > 0.004 };
+    // Un consultor retirado no se proyecta: en los meses proyectados vale 0 y su campo queda bloqueado.
+    const locked = proj && esRetirado(n);
+    const o = locked ? undefined : (fcData().Consultor[n] || {})[m];
+    const edited = o !== undefined;
+    return { v: edited ? o : jira, jira, edited, proj, locked, diff: edited && !proj && Math.abs(o - jira) > 0.004 };
+  }
+  // El proyectado de un rol es la suma de sus consultores (según la asignación de Configuración):
+  // el valor editado de cada uno o, si no tiene, lo que trae Jira. Cuenta como proyectado si
+  // al menos un consultor del rol tiene un valor editado en ese mes.
+  function fcRoleCell(n, m, d) {
+    const jira = (d.byRoleMonth[n] || {})[m] || 0;
+    const proj = !d.monthList.includes(m);
+    let v = 0, edited = false;
+    d.consultants.forEach(c => {
+      if (d.roleOf(c) !== n) return;
+      const cc = fcCell('Consultor', c, m, d.byConsMonth, d);
+      v += cc.v;
+      if (cc.edited) edited = true;
+    });
+    return { v, jira, edited, proj, diff: edited && !proj && Math.abs(v - jira) > 0.004 };
   }
   function fcNames(d) {
     return {
@@ -466,17 +485,18 @@
       Consultor: d.consultants,
     };
   }
-  function fcDiffCount(d, only) {
-    const names = fcNames(d), months = fcMonths(d);
+  // Diferencias con Jira: sólo se cuentan por consultor (las del rol salen de las mismas).
+  function fcDiffCount(d) {
+    const months = fcMonths(d);
     let c = 0;
-    [['Rol', d.byRoleMonth], ['Consultor', d.byConsMonth]].filter(([k]) => !only || k === only).forEach(([k, data]) =>
-      names[k].forEach(n => months.forEach(m => { if (fcCell(k, n, m, data, d).diff) c++; })));
+    d.consultants.forEach(n => months.forEach(m => { if (fcCell('Consultor', n, m, d.byConsMonth, d).diff) c++; }));
     return c;
   }
   function renderFcEditTable(kind, names, data, d) {
     const months = fcMonths(d);
     if (!names.length || !months.length) return '';
-    const editing = !!fcDraft, warn = cfg.fcWarn;
+    // La tabla por rol no se edita: muestra la suma de los consultores y se recalcula al escribir.
+    const editing = !!fcDraft && kind === 'Consultor', warn = cfg.fcWarn;
     const colTot = {};
     let grand = 0;
     const body = names.map(n => {
@@ -486,7 +506,10 @@
         rowTot += c.v; colTot[m] = (colTot[m] || 0) + c.v;
         const showW = c.diff && warn;
         const cls = [c.proj ? 'rg-fc-proj' : '', showW ? 'rg-fc-warn' : '', !c.v && !editing ? 'rg-muted' : ''].filter(Boolean).join(' ');
-        const tip = c.diff ? ` title="Editado: ${fmtH(c.v)} h · Jira: ${fmtH(c.jira)} h"` : '';
+        const tip = c.diff ? ` title="${kind === 'Rol' ? 'Suma de consultores' : 'Editado'}: ${fmtH(c.v)} h · Jira: ${fmtH(c.jira)} h"` : '';
+        if (editing && c.locked) {
+          return `<td class="${cls} rg-fc-lock" title="Consultor retirado: no se proyecta. Márcalo Activo en Configuración para proyectarlo."><input class="rg-fc-in" value="" placeholder="0" disabled aria-label="${esc(n)} ${monthLabel(m)} (retirado)"></td>`;
+        }
         if (editing) {
           return `<td class="${cls}"${tip}><input class="rg-fc-in" inputmode="decimal" value="${c.v ? fmtH(c.v) : ''}" placeholder="0"
               data-fc-kind="${kind}" data-fc-name="${esc(n)}" data-fc-month="${m}" aria-label="${esc(n)} ${monthLabel(m)}">${c.diff
@@ -562,19 +585,20 @@
         ${n && cfg.fcWarn ? '<span><i class="rg-fc-sw warn"></i>Proyectado que no coincide con Jira</span>' : ''}
         ${n && cfg.fcWarn && !editing ? '<span><i class="rg-fc-sw over"></i>Jira por encima de lo proyectado</span>' : ''}
         ${hasProj ? '<span><i class="rg-fc-sw proj"></i>Mes proyectado (aún sin datos de Jira)</span>' : ''}</div>` : '';
-    const rolT = renderFcTable('Rol', names.Rol, d.byRoleMonth, d);
+    const rolT = (editing ? '<div class="rg-chart-title rg-fc-sub">Horas por rol <span class="rg-muted">· suma de los consultores de cada rol, se calcula sola</span></div>' : '')
+      + renderFcTable('Rol', names.Rol, d.byRoleMonth, d);
     const consT = editing
       ? `<div class="rg-chart-title rg-fc-sub">Horas por consultor</div>${renderFcTable('Consultor', names.Consultor, d.byConsMonth, d)}`
       : renderConsToggle(d);
     const bar = editing
       ? `<div class="rg-fc-bar editing">
-          <span class="rg-fc-bar-t">✎ Editando forecast. Lo que escribas no cambia con Jira hasta que lo sincronices.</span>
+          <span class="rg-fc-bar-t">✎ Editando forecast por consultor. Lo que escribas no cambia con Jira hasta que lo sincronices.</span>
           <span class="rg-fc-bar-b">
             <button class="rg-btn rg-btn-sm" type="button" id="rg-fc-syncall">↻ Sincronizar todo con Jira</button>
             <button class="rg-btn rg-btn-sm" type="button" id="rg-fc-cancel">Cancelar</button>
             <button class="rg-btn rg-btn-sm rg-fc-save" type="button" id="rg-fc-save">Guardar cambios</button>
           </span></div>`
-      : `<div class="rg-fc-bar"><button class="rg-btn" type="button" id="rg-fc-edit">✎ Editar</button><span class="rg-muted rg-fc-hint">Modifica las horas de cualquier mes o agrega meses para proyectar</span></div>`;
+      : `<div class="rg-fc-bar"><button class="rg-btn" type="button" id="rg-fc-edit">✎ Editar</button><span class="rg-muted rg-fc-hint">Proyecta las horas de cada consultor; el forecast por rol es la suma de sus consultores</span></div>`;
     return `<div class="rg-block-title rg-fc-title"><span>Forecast</span>${warnBtn}</div>
       ${legend}${rolT}${consT}${bar}`;
   }
@@ -729,13 +753,21 @@
     on('#rg-fc-warn', 'click', () => { cfg.fcWarn = !cfg.fcWarn; saveCfg(); render(); });
     on('#rg-fc-edit', 'click', () => { fcDraft = JSON.parse(JSON.stringify(cfg.fc)); render(); });
     on('#rg-fc-cancel', 'click', () => { fcDraft = null; render(); });
-    on('#rg-fc-save', 'click', () => { commitFcInput(); cfg.fc = normalizeFc(fcDraft); fcDraft = null; saveCfg(); render(); });
+    on('#rg-fc-save', 'click', () => {
+      commitFcInput();
+      // Los retirados no se proyectan: se descartan sus valores en meses sin datos de Jira.
+      cfg.retirados.forEach(c => {
+        const row = fcDraft.Consultor[c];
+        if (row) Object.keys(row).forEach(m => { if (!d.monthList.includes(m)) delete row[m]; });
+      });
+      cfg.fc = normalizeFc(fcDraft); fcDraft = null; saveCfg(); render();
+    });
     on('#rg-fc-syncall', 'click', () => {
       commitFcInput();
       // Quita los valores editados de los meses con datos de Jira; los meses proyectados se conservan.
-      ['Rol', 'Consultor'].forEach(k => Object.keys(fcDraft[k]).forEach(n => {
-        Object.keys(fcDraft[k][n]).forEach(m => { if (d.monthList.includes(m)) delete fcDraft[k][n][m]; });
-      }));
+      Object.values(fcDraft.Consultor).forEach(row => {
+        Object.keys(row).forEach(m => { if (d.monthList.includes(m)) delete row[m]; });
+      });
       render();
     });
     on('[data-fc-sync]', 'click', e => {
@@ -755,7 +787,7 @@
       commitFcInput();
       const m = e.currentTarget.dataset.fcDelmonth;
       fcDraft.extra = fcDraft.extra.filter(x => x !== m);
-      ['Rol', 'Consultor'].forEach(k => Object.values(fcDraft[k]).forEach(row => { delete row[m]; }));
+      Object.values(fcDraft.Consultor).forEach(row => { delete row[m]; });
       render();
     });
     // Pasa al borrador el valor escrito en un campo del forecast. Devuelve false si no es un número válido.
