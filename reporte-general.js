@@ -282,9 +282,13 @@
           <label class="rg-corte">Fecha de corte
             <input type="date" class="f-input" id="rg-corte" value="${esc(corte)}">
           </label>
-          <button class="rg-btn${view === 'forecast' ? ' rg-btn-on' : ''}" id="rg-forecast" type="button">${view === 'forecast' ? '← Volver al reporte' : '📈 Forecast'}</button>
           <button class="rg-btn" id="rg-toggle-cfg">${showConfig ? 'Ocultar configuración' : '⚙ Configurar roles y presupuesto'}</button>
         </div>
+      </div>
+
+      <div class="rg-tabs" role="tablist" aria-label="Vistas del reporte">
+        <button type="button" role="tab" class="rg-tab${view === 'reporte' ? ' on' : ''}" data-rg-view="reporte" aria-selected="${view === 'reporte'}"><span aria-hidden="true">📊</span>Reporte general</button>
+        <button type="button" role="tab" class="rg-tab${view === 'forecast' ? ' on' : ''}" data-rg-view="forecast" aria-selected="${view === 'forecast'}"><span aria-hidden="true">📈</span>Forecast</button>
       </div>
 
       <div class="rg-info">
@@ -749,7 +753,7 @@
     on('#rg-corte', 'change', e => { corte = e.target.value || todayISO(); render(); });
     on('#rg-det-toggle', 'click', () => { showDet = !showDet; render(); });
     on('#rg-cons-toggle', 'click', () => { showCons = !showCons; render(); });
-    on('#rg-forecast', 'click', () => { view = view === 'forecast' ? 'reporte' : 'forecast'; fcDraft = null; render(); });
+    on('[data-rg-view]', 'click', e => { view = e.currentTarget.dataset.rgView; fcDraft = null; render(); });
     on('#rg-fc-warn', 'click', () => { cfg.fcWarn = !cfg.fcWarn; saveCfg(); render(); });
     on('#rg-fc-edit', 'click', () => { fcDraft = JSON.parse(JSON.stringify(cfg.fc)); render(); });
     on('#rg-fc-cancel', 'click', () => { fcDraft = null; render(); });

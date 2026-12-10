@@ -213,8 +213,12 @@ body.rg-lock{overflow:hidden}
 .rg-cons-body{border:1px solid var(--ac);border-top:none;border-radius:0 0 8px 8px;padding:6px 8px 2px;margin-bottom:10px}
 .rg-cons-body .rg-tbl-wrap{margin-bottom:4px}
 /* Vista Forecast */
-.rg-btn-on{background:var(--jtc-blue);border-color:var(--jtc-blue);color:#fff}
-.rg-btn-on:hover{color:#fff;border-color:var(--jtc-blue);opacity:.9}
+/* Pestañas Reporte general / Forecast */
+.rg-tabs{display:flex;gap:22px;border-bottom:1px solid var(--bd);margin:2px 0 16px}
+.rg-tab{display:inline-flex;align-items:center;gap:8px;background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-1px;padding:8px 2px 10px;font-family:inherit;font-size:13px;font-weight:700;color:var(--t2);cursor:pointer}
+.rg-tab:hover{color:var(--t1)}
+.rg-tab.on{color:var(--ac);border-bottom-color:var(--jtc-blue)}
+.rg-tab:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:4px}
 .rg-fc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:6px}
 .rg-fc-card{border:1px solid var(--bd);border-top:4px solid #1E9E5A;border-radius:10px;padding:12px 14px;background:var(--sf)}
 .rg-fc-card.neg{border-top-color:#D93025}
