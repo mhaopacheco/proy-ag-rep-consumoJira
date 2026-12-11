@@ -411,6 +411,26 @@ body.rg-lock{overflow:hidden}
 .rg-sw input:checked+i{background:#1E9E5A}
 .rg-sw input:checked+i::after{left:15px}
 .rg-sw-l{display:inline-block;width:52px;margin-left:6px;font-size:10px;color:var(--t2);text-align:left}
+.rg-man-name{display:flex;align-items:center;gap:4px}
+.rg-man-in{flex:1;min-width:0;font-size:12px;padding:4px 6px}
+.rg-man-meta{display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap}
+.rg-cst.man{background:#E5F1FC;color:#0A5BA0}
+:root[data-theme=dark] .rg-cst.man{background:#11304D;color:#7CB8F0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .rg-cst.man{background:#11304D;color:#7CB8F0}}
+.rg-asign-tbl .rg-man-merge{width:auto;max-width:170px;font-size:11px;padding:2px 6px}
+.rg-asign-tbl tr.rg-man td{background:rgba(2,120,210,.04)}
+.rg-man-conf td{background:var(--sf2);font-size:12px;text-align:left;border-left:3px solid var(--ac)}
+.rg-man-conf ul{margin:6px 0 8px 18px;padding:0}
+.rg-man-conf li{margin:2px 0;color:var(--t2)}
+.rg-man-conf-b{display:flex;gap:8px;justify-content:flex-end}
+.rg-man-add{display:flex;gap:8px;margin-top:10px}
+.rg-man-add .f-input{flex:1;min-width:0}
+.rg-man-msg{margin-top:6px;padding:6px 10px;border-radius:6px;font-size:12px}
+.rg-man-msg.err{background:#FDECEA;color:#A42820}
+.rg-man-msg.warn{background:#FFF8DD;color:#7A5600}
+:root[data-theme=dark] .rg-man-msg.err{background:#3A1614;color:#F0A39C}
+:root[data-theme=dark] .rg-man-msg.warn{background:#2E2508;color:#E8C463}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .rg-man-msg.err{background:#3A1614;color:#F0A39C}:root:not([data-theme=light]) .rg-man-msg.warn{background:#2E2508;color:#E8C463}}
 .rg-cfg-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--bd)}
 .rg-cfg-btns{display:flex;gap:8px}
 </style>

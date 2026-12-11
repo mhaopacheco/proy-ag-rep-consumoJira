@@ -29,6 +29,8 @@
   let showDet = false;   // tabla presupuestal completa: oculta tras "Más detalle"
   let view = 'reporte';  // 'reporte' o 'forecast'
   let fcDraft = null;    // copia de cfg.fc mientras se edita el forecast (null = sin editar)
+  let manMsg = null;     // aviso de la tabla de consultores: { tipo: 'err' | 'warn', txt, pend? }
+  let manMerge = null;   // unión pendiente de confirmar: { from, to }
 
   function todayISO() {
     const d = new Date();
@@ -118,6 +120,8 @@
       asign: c.asign && typeof c.asign === 'object' ? { ...c.asign } : {},
       // Estado de cada consultor: sólo se guardan los retirados; el resto está activo.
       retirados: Array.isArray(c.retirados) ? [...new Set(c.retirados.filter(x => typeof x === 'string'))] : [],
+      // Consultores agregados a mano para proyectarlos antes de que tengan horas en Jira.
+      manuales: Array.isArray(c.manuales) ? [...new Set(c.manuales.filter(x => typeof x === 'string').map(x => x.trim()).filter(Boolean))] : [],
       fc: normalizeFc(c.fc),
       fcWarn: c.fcWarn !== false,
     };
@@ -230,8 +234,13 @@
     // El total de presupuesto suma filas; base/prov/provUsada se recalculan sobre el total.
     const totalHoras = inRange.reduce((s, e) => s + e.hours, 0);
     const consultants = Object.keys(byCons).sort((a, b) => byCons[b] - byCons[a]);
-    const allConsultants = [...new Set(entries.map(e => e.consultant))].sort((a, b) => a.localeCompare(b, 'es'));
-    return { rows, sinRol, totalRow, totalHoras, byCons, consultants, allConsultants, byConsMonth, byRoleMonth, monthList, roleOf };
+    const jiraConsultants = [...new Set(entries.map(e => e.consultant))].sort((a, b) => a.localeCompare(b, 'es'));
+    // Agregados a mano que todavía no tienen horas en Jira (si ya las tienen, se juntan solos por nombre).
+    const manual = cfg.manuales.filter(c => !jiraConsultants.includes(c));
+    const allConsultants = [...jiraConsultants, ...manual].sort((a, b) => a.localeCompare(b, 'es'));
+    // Consultores del forecast: los que tienen horas a la fecha de corte y los agregados a mano.
+    const fcConsultants = [...consultants, ...manual];
+    return { rows, sinRol, totalRow, totalHoras, byCons, consultants, fcConsultants, allConsultants, jiraConsultants, manual, byConsMonth, byRoleMonth, monthList, roleOf };
   }
 
   /* ── RENDER ──────────────────────────────────────────── */
@@ -261,6 +270,9 @@
       cfg = loadCfg(project, entries);
       fcDraft = null;
     }
+    // Un consultor agregado a mano que ya aparece en Jira con el mismo nombre deja de ser manual.
+    const yaEnJira = cfg.manuales.filter(c => entries.some(e => e.consultant === c));
+    if (yaEnJira.length) { cfg.manuales = cfg.manuales.filter(c => !yaEnJira.includes(c)); saveCfg(); }
     const d = compute(entries);
 
     // Duración real y desviación (en semanas) a la fecha de corte
@@ -345,7 +357,7 @@
 
   /* Tabla mensual por consultor, plegada detrás de un botón desplegable */
   function renderConsToggle(d) {
-    const tbl = renderFcTable('Consultor', d.consultants, d.byConsMonth, d);
+    const tbl = renderFcTable('Consultor', d.fcConsultants, d.byConsMonth, d);
     if (!tbl) return '';
     const consDiffs = fcDiffCount(d);
     return `<button class="rg-cons-btn" type="button" id="rg-cons-toggle" aria-expanded="${showCons}" aria-controls="rg-cons-body">
@@ -475,7 +487,7 @@
     const jira = (d.byRoleMonth[n] || {})[m] || 0;
     const proj = !d.monthList.includes(m);
     let v = 0, edited = false;
-    d.consultants.forEach(c => {
+    d.fcConsultants.forEach(c => {
       if (d.roleOf(c) !== n) return;
       const cc = fcCell('Consultor', c, m, d.byConsMonth, d);
       v += cc.v;
@@ -486,14 +498,14 @@
   function fcNames(d) {
     return {
       Rol: [...cfg.roles.map(r => r.name), ...(d.byRoleMonth[NO_ROLE] ? [NO_ROLE] : [])],
-      Consultor: d.consultants,
+      Consultor: d.fcConsultants,
     };
   }
   // Diferencias con Jira: sólo se cuentan por consultor (las del rol salen de las mismas).
   function fcDiffCount(d) {
     const months = fcMonths(d);
     let c = 0;
-    d.consultants.forEach(n => months.forEach(m => { if (fcCell('Consultor', n, m, d.byConsMonth, d).diff) c++; }));
+    d.fcConsultants.forEach(n => months.forEach(m => { if (fcCell('Consultor', n, m, d.byConsMonth, d).diff) c++; }));
     return c;
   }
   function renderFcEditTable(kind, names, data, d) {
@@ -723,6 +735,7 @@
           <div class="rg-asign">
             ${d.allConsultants.length ? renderAsign(d, roleOpts) : '<div class="rg-muted">No hay consultores con horas en este proyecto.</div>'}
           </div>
+          ${renderManAdd()}
         </div>
       </div>
       <div class="rg-cfg-foot">
@@ -739,12 +752,92 @@
   function renderAsign(d, roleOpts) {
     return `<table class="rg-tbl rg-tbl-cfg rg-asign-tbl">
         <thead><tr><th class="l">Consultor</th><th class="l">Rol</th><th>Activo</th></tr></thead>
-        <tbody>${d.allConsultants.map(c => `<tr class="${esRetirado(c) ? 'ret' : ''}">
-          <td class="l">${esc(c)}</td>
+        <tbody>${d.allConsultants.map(c => `<tr class="${esRetirado(c) ? 'ret' : ''}${d.manual.includes(c) ? ' rg-man' : ''}">
+          <td class="l">${d.manual.includes(c) ? renderManName(c, d) : esc(c)}</td>
           <td class="l"><select class="f-select" data-asign="${esc(c)}" aria-label="Rol de ${esc(c)}">${roleOpts(cfg.asign[c])}</select></td>
           <td><label class="rg-sw" title="${esRetirado(c) ? 'Retirado' : 'Activo'}"><input type="checkbox" data-estado-chk="${esc(c)}" aria-label="${esc(c)} activo"${esRetirado(c) ? '' : ' checked'}><i></i></label>
             <small class="rg-sw-l">${esRetirado(c) ? 'Retirado' : 'Activo'}</small></td>
-        </tr>`).join('')}</tbody></table>`;
+        </tr>${manMerge && manMerge.from === c ? renderManMerge(d) : ''}`).join('')}</tbody></table>`;
+  }
+
+  /* ── CONSULTORES AGREGADOS A MANO ─────────────────────── */
+  // Para comparar nombres sin tildes, mayúsculas ni espacios de más.
+  function normName(s) {
+    return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+  function parecido(nombre, d, excepto) {
+    const n = normName(nombre);
+    return d.allConsultants.find(c => c !== excepto && c !== nombre && normName(c) === n);
+  }
+  // Nombre editable, etiqueta, botón para quitarlo y selector "Unir con…" (sólo con consultores de Jira)
+  function renderManName(c, d) {
+    const jira = d.jiraConsultants.filter(j => !d.manual.includes(j));
+    return `<div class="rg-man-name">
+        <input type="text" class="f-input rg-man-in" data-man-name="${esc(c)}" value="${esc(c)}" aria-label="Nombre de ${esc(c)}">
+        <button class="rg-x" type="button" data-man-del="${esc(c)}" title="Quitar a ${esc(c)} (aún no tiene horas en Jira)">✕</button>
+      </div>
+      <div class="rg-man-meta"><span class="rg-cst man">Sin horas en Jira</span>${jira.length ? `
+        <select class="f-select rg-man-merge" data-man-merge="${esc(c)}" aria-label="Unir ${esc(c)} con un consultor de Jira">
+          <option value="">Unir con…</option>${jira.map(j => `<option value="${esc(j)}"${manMerge && manMerge.from === c && manMerge.to === j ? ' selected' : ''}>${esc(j)}</option>`).join('')}
+        </select>` : ''}</div>`;
+  }
+  // Lo que se va a pasar al unir, para confirmarlo en la misma tabla
+  function mergePlan(from, to) {
+    const src = (cfg.fc.Consultor[from] || {}), dst = (cfg.fc.Consultor[to] || {});
+    const meses = Object.keys(src).sort();
+    return {
+      pasan: meses.filter(m => dst[m] === undefined),
+      quedan: meses.filter(m => dst[m] !== undefined),
+      rol: !cfg.asign[to] && cfg.asign[from] ? cfg.asign[from] : null,
+    };
+  }
+  function renderManMerge(d) {
+    const { from, to } = manMerge;
+    const p = mergePlan(from, to);
+    const items = [];
+    items.push(p.pasan.length ? `Se pasa lo proyectado de ${p.pasan.map(monthLabel).join(', ')}.` : 'No tiene horas proyectadas para pasar.');
+    if (p.quedan.length) items.push(`En ${p.quedan.map(monthLabel).join(', ')} ${esc(to)} ya tiene un valor: se conserva el suyo.`);
+    if (p.rol) items.push(`${esc(to)} queda con el rol ${esc(p.rol)} y estado ${esRetirado(from) ? 'Retirado' : 'Activo'}.`);
+    else if (cfg.asign[to]) items.push(`${esc(to)} conserva su rol (${esc(cfg.asign[to])}) y su estado.`);
+    return `<tr class="rg-man-conf"><td colspan="3">
+        <div class="rg-man-conf-t">Unir <b>${esc(from)}</b> con <b>${esc(to)}</b>: queda una sola persona con el nombre de Jira.</div>
+        <ul>${items.map(i => `<li>${i}</li>`).join('')}</ul>
+        <div class="rg-man-conf-b"><button class="rg-btn rg-btn-sm" type="button" id="rg-man-merge-no">Cancelar</button>
+          <button class="rg-btn rg-btn-sm rg-fc-save" type="button" id="rg-man-merge-ok">Unir</button></div>
+      </td></tr>`;
+  }
+  function renderManAdd() {
+    const msg = manMsg ? `<div class="rg-man-msg ${manMsg.tipo}">${esc(manMsg.txt)}</div>` : '';
+    const val = manMsg && manMsg.pend ? manMsg.pend : '';
+    manMsg = null; // el aviso se muestra una vez
+    return `<div class="rg-man-add">
+        <input type="text" class="f-input" id="rg-man-new" placeholder="Nombre como aparece en Jira" value="${esc(val)}" aria-label="Nombre del consultor a agregar">
+        <button class="rg-btn rg-btn-sm" type="button" id="rg-man-add"${val ? ' data-force="1"' : ''}>${val ? 'Agregar de todas formas' : '+ Agregar consultor'}</button>
+      </div>
+      <div class="rg-hint">Agrega a quien vaya a trabajar en el proyecto aunque aún no tenga horas en Jira, para proyectarlo en el Forecast. Si lo escribes igual que en Jira, se junta solo cuando suba horas.</div>${msg}`;
+  }
+  // Pasa las proyecciones, el rol y el estado de un nombre a otro.
+  // merge = true: une con alguien que ya existe (se conservan sus valores, rol y estado).
+  function moverConsultor(from, to, merge) {
+    [cfg.fc, fcDraft].filter(Boolean).forEach(f => {
+      const src = f.Consultor[from];
+      if (src) {
+        const dst = f.Consultor[to] = f.Consultor[to] || {};
+        Object.keys(src).forEach(m => { if (!merge || dst[m] === undefined) dst[m] = src[m]; });
+      }
+      delete f.Consultor[from];
+    });
+    const tomaConfig = !merge || !cfg.asign[to];
+    if (tomaConfig && cfg.asign[from]) cfg.asign[to] = cfg.asign[from];
+    if (tomaConfig) setRetirado(to, esRetirado(from));
+    delete cfg.asign[from];
+    setRetirado(from, false);
+  }
+  function quitarConsultor(c) {
+    [cfg.fc, fcDraft].filter(Boolean).forEach(f => { delete f.Consultor[c]; });
+    delete cfg.asign[c];
+    setRetirado(c, false);
+    cfg.manuales = cfg.manuales.filter(x => x !== c);
   }
 
   /* ── EVENTOS ─────────────────────────────────────────── */
@@ -855,6 +948,48 @@
     on('[data-asign]', 'change', e => {
       const c = e.target.dataset.asign;
       if (e.target.value) cfg.asign[c] = e.target.value; else delete cfg.asign[c];
+      saveCfg(); render();
+    });
+    on('#rg-man-add', 'click', e => {
+      const inp = root.querySelector('#rg-man-new');
+      const nombre = (inp ? inp.value : '').replace(/\s+/g, ' ').trim();
+      if (!nombre) { manMsg = { tipo: 'err', txt: 'Escribe el nombre del consultor.' }; render(); return; }
+      if (d.allConsultants.includes(nombre)) { manMsg = { tipo: 'err', txt: `${nombre} ya está en la lista.` }; render(); return; }
+      const par = parecido(nombre, d);
+      if (par && !e.currentTarget.dataset.force) {
+        manMsg = { tipo: 'warn', txt: `Se parece a «${par}», que ya está en la lista. Si es la misma persona no lo agregues; si es otra, confirma.`, pend: nombre };
+        render(); return;
+      }
+      cfg.manuales.push(nombre);
+      saveCfg(); render();
+    });
+    on('#rg-man-new', 'keydown', e => { if (e.key === 'Enter') root.querySelector('#rg-man-add')?.click(); });
+    on('[data-man-name]', 'change', e => {
+      const old = e.target.dataset.manName;
+      const nu = e.target.value.replace(/\s+/g, ' ').trim();
+      if (nu === old) return;
+      if (!nu) { manMsg = { tipo: 'err', txt: 'El nombre no puede quedar vacío.' }; render(); return; }
+      if (d.allConsultants.includes(nu)) {
+        manMsg = { tipo: 'err', txt: `${nu} ya está en la lista. Si es la misma persona, usa «Unir con…».` };
+        render(); return;
+      }
+      const par = parecido(nu, d, old);
+      moverConsultor(old, nu, false);
+      cfg.manuales = cfg.manuales.map(x => (x === old ? nu : x));
+      if (par) manMsg = { tipo: 'warn', txt: `Ojo: «${nu}» se parece a «${par}». Si es la misma persona, usa «Unir con…».` };
+      saveCfg(); render();
+    });
+    on('[data-man-del]', 'click', e => { quitarConsultor(e.currentTarget.dataset.manDel); manMerge = null; saveCfg(); render(); });
+    on('[data-man-merge]', 'change', e => {
+      manMerge = e.target.value ? { from: e.target.dataset.manMerge, to: e.target.value } : null;
+      render();
+    });
+    on('#rg-man-merge-no', 'click', () => { manMerge = null; render(); });
+    on('#rg-man-merge-ok', 'click', () => {
+      const { from, to } = manMerge;
+      moverConsultor(from, to, true);
+      cfg.manuales = cfg.manuales.filter(x => x !== from);
+      manMerge = null;
       saveCfg(); render();
     });
     on('[data-estado-chk]', 'change', e => { setRetirado(e.target.dataset.estadoChk, !e.target.checked); saveCfg(); render(); });
